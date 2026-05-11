@@ -33,6 +33,7 @@ class CategoryRecommenderTest {
         private val categories: List<CategoryItem>
     ) : CategoryRepository {
         override fun observeActiveCategories(): Flow<List<CategoryItem>> = flowOf(categories)
+        override fun observeAllCategories(): Flow<List<CategoryItem>> = flowOf(categories)
         override suspend fun getByType(type: CategoryType): List<CategoryItem> = categories.filter { it.type == type }
         override suspend fun getById(id: Long): CategoryItem? = categories.firstOrNull { it.id == id }
         override suspend fun isNameAvailable(name: String, excludeId: Long): Boolean = true

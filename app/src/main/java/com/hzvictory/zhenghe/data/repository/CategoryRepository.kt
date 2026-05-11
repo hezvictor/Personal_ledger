@@ -6,6 +6,7 @@ import kotlinx.coroutines.flow.Flow
 
 interface CategoryRepository {
     fun observeActiveCategories(): Flow<List<CategoryItem>>
+    fun observeAllCategories(): Flow<List<CategoryItem>>
     suspend fun getByType(type: CategoryType): List<CategoryItem>
     suspend fun getById(id: Long): CategoryItem?
     suspend fun isNameAvailable(name: String, excludeId: Long = 0L): Boolean

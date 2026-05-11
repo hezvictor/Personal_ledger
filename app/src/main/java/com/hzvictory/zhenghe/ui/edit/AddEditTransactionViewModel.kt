@@ -10,11 +10,14 @@ import com.hzvictory.zhenghe.data.repository.SettingsRepository
 import com.hzvictory.zhenghe.data.repository.TransactionRepository
 import com.hzvictory.zhenghe.domain.model.BudgetAlert
 import com.hzvictory.zhenghe.domain.model.CategoryItem
+import com.hzvictory.zhenghe.domain.model.CategorySuggestion
 import com.hzvictory.zhenghe.domain.model.CategoryType
 import com.hzvictory.zhenghe.domain.model.TransactionItem
 import com.hzvictory.zhenghe.domain.model.TransactionType
 import com.hzvictory.zhenghe.utils.CategoryRecommender
 import com.hzvictory.zhenghe.utils.CurrencyUtils
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asSharedFlow
@@ -32,12 +35,17 @@ data class AddEditTransactionUiState(
     val amountInput: String = "",
     val note: String = "",
     val recommendationMessage: String? = null,
+    val recommendationCandidates: List<CategorySuggestion> = emptyList(),
+    val isRecommendationEnabled: Boolean = true,
+    val amountError: String? = null,
+    val categoryError: String? = null,
     val canDelete: Boolean = false
 )
 
 sealed interface AddEditTransactionEvent {
     data class Saved(val alerts: List<BudgetAlert> = emptyList()) : AddEditTransactionEvent
     data object Deleted : AddEditTransactionEvent
+    data class ConfirmSave(val alerts: List<BudgetAlert>) : AddEditTransactionEvent
     data class Message(val value: String) : AddEditTransactionEvent
 }
 
@@ -62,79 +70,74 @@ class AddEditTransactionViewModel(
     val events = _events.asSharedFlow()
 
     private var predictedCategoryId: Long? = null
-    private var hasTriggeredInitialRecommendation = transactionId != 0L
+    private var recommendationJob: Job? = null
+    private var pendingSave: PendingSave? = null
 
     init {
-        viewModelScope.launch {
-            if (transactionId != 0L) {
-                val existing = transactionRepository.getById(transactionId)
-                if (existing != null) {
-                    _uiState.value = _uiState.value.copy(
-                        transactionId = existing.id,
-                        pageTitle = "编辑记录",
-                        type = existing.type,
-                        selectedCategoryId = existing.categoryId,
-                        dateMillis = existing.dateMillis,
-                        amountInput = formatAmountInput(existing.amountInCent),
-                        note = existing.note,
-                        canDelete = true
-                    )
-                }
-            }
-            refreshCategories()
-        }
+        observeSettings()
+        loadInitialState()
     }
 
     fun changeType(type: TransactionType) {
         if (_uiState.value.type == type) return
+        pendingSave = null
+        predictedCategoryId = null
+        recommendationJob?.cancel()
         _uiState.value = _uiState.value.copy(
             type = type,
             selectedCategoryId = null,
-            recommendationMessage = null
+            recommendationMessage = null,
+            recommendationCandidates = emptyList(),
+            categoryError = null
         )
-        predictedCategoryId = null
-        viewModelScope.launch { refreshCategories() }
+        viewModelScope.launch {
+            refreshCategories()
+            scheduleRecommendation(_uiState.value.note)
+        }
     }
 
     fun updateAmountInput(raw: String) {
-        _uiState.value = _uiState.value.copy(amountInput = raw)
+        pendingSave = null
+        _uiState.value = _uiState.value.copy(amountInput = raw, amountError = null)
     }
 
     fun selectDate(timeMillis: Long) {
+        pendingSave = null
         _uiState.value = _uiState.value.copy(dateMillis = timeMillis)
     }
 
     fun selectCategory(categoryId: Long) {
+        pendingSave = null
+        val categoryName = _uiState.value.categories.firstOrNull { it.id == categoryId }?.name
+        val selectedFromCandidates = _uiState.value.recommendationCandidates.any { it.categoryId == categoryId }
         _uiState.value = _uiState.value.copy(
             selectedCategoryId = categoryId,
-            recommendationMessage = null
+            categoryError = null,
+            recommendationMessage = if (selectedFromCandidates && categoryName != null) {
+                "已选择推荐类别：$categoryName"
+            } else {
+                _uiState.value.recommendationMessage
+            }
         )
     }
 
     fun updateNote(note: String) {
-        val shouldRecommend = transactionId == 0L &&
-            !hasTriggeredInitialRecommendation &&
-            _uiState.value.note.isBlank() &&
-            note.isNotBlank()
-
+        pendingSave = null
         _uiState.value = _uiState.value.copy(note = note)
-        if (shouldRecommend) {
-            hasTriggeredInitialRecommendation = true
-            viewModelScope.launch { applyInitialRecommendation(note) }
-        }
+        scheduleRecommendation(note)
     }
 
     fun save() {
         viewModelScope.launch {
             val amountInCent = CurrencyUtils.parseToCent(_uiState.value.amountInput)
             if (amountInCent == null || amountInCent <= 0L) {
-                _events.emit(AddEditTransactionEvent.Message("金额必须大于 0"))
+                _uiState.value = _uiState.value.copy(amountError = "金额必须大于 0")
                 return@launch
             }
 
             val selectedCategoryId = _uiState.value.selectedCategoryId ?: _uiState.value.categories.firstOrNull()?.id
             if (selectedCategoryId == null) {
-                _events.emit(AddEditTransactionEvent.Message("请先选择类别"))
+                _uiState.value = _uiState.value.copy(categoryError = "请先选择类别")
                 return@launch
             }
 
@@ -161,7 +164,20 @@ class AddEditTransactionViewModel(
                 emptyList()
             }
 
-            persist(item, alerts)
+            if (alerts.isNotEmpty()) {
+                pendingSave = PendingSave(item, alerts)
+                _events.emit(AddEditTransactionEvent.ConfirmSave(alerts))
+            } else {
+                persist(item, alerts)
+            }
+        }
+    }
+
+    fun confirmSaveAfterAlerts() {
+        val pending = pendingSave ?: return
+        viewModelScope.launch {
+            persist(pending.item, pending.alerts)
+            pendingSave = null
         }
     }
 
@@ -170,6 +186,53 @@ class AddEditTransactionViewModel(
         viewModelScope.launch {
             transactionRepository.delete(_uiState.value.transactionId)
             _events.emit(AddEditTransactionEvent.Deleted)
+        }
+    }
+
+    private fun observeSettings() {
+        viewModelScope.launch {
+            settingsRepository.observeSettings().collect { settings ->
+                val wasEnabled = _uiState.value.isRecommendationEnabled
+                _uiState.value = _uiState.value.copy(isRecommendationEnabled = settings.aiRecommendationEnabled)
+                when {
+                    !settings.aiRecommendationEnabled -> {
+                        recommendationJob?.cancel()
+                        predictedCategoryId = null
+                        _uiState.value = _uiState.value.copy(
+                            recommendationMessage = if (_uiState.value.note.isBlank()) null else "本地智能分类推荐已关闭",
+                            recommendationCandidates = emptyList()
+                        )
+                    }
+
+                    !wasEnabled && settings.aiRecommendationEnabled && _uiState.value.note.isNotBlank() -> {
+                        scheduleRecommendation(_uiState.value.note)
+                    }
+                }
+            }
+        }
+    }
+
+    private fun loadInitialState() {
+        viewModelScope.launch {
+            if (transactionId != 0L) {
+                val existing = transactionRepository.getById(transactionId)
+                if (existing != null) {
+                    _uiState.value = _uiState.value.copy(
+                        transactionId = existing.id,
+                        pageTitle = "编辑记录",
+                        type = existing.type,
+                        selectedCategoryId = existing.categoryId,
+                        dateMillis = existing.dateMillis,
+                        amountInput = formatAmountInput(existing.amountInCent),
+                        note = existing.note,
+                        canDelete = true
+                    )
+                }
+            }
+            refreshCategories()
+            if (transactionId == 0L && _uiState.value.note.isNotBlank()) {
+                scheduleRecommendation(_uiState.value.note)
+            }
         }
     }
 
@@ -200,19 +263,47 @@ class AddEditTransactionViewModel(
         )
     }
 
-    private suspend fun applyInitialRecommendation(note: String) {
-        val type = if (_uiState.value.type == TransactionType.EXPENSE) CategoryType.EXPENSE else CategoryType.INCOME
-        val recommendation = recommender.recommend(note, type).firstOrNull()
-        if (recommendation == null) {
+    private fun scheduleRecommendation(note: String) {
+        recommendationJob?.cancel()
+        if (transactionId != 0L) return
+        if (!_uiState.value.isRecommendationEnabled) {
             predictedCategoryId = null
-            _uiState.value = _uiState.value.copy(recommendationMessage = "未找到合适推荐，请手动选择类别")
+            _uiState.value = _uiState.value.copy(
+                recommendationMessage = if (note.isBlank()) null else "本地智能分类推荐已关闭",
+                recommendationCandidates = emptyList()
+            )
+            return
+        }
+        if (note.isBlank()) {
+            predictedCategoryId = null
+            _uiState.value = _uiState.value.copy(
+                recommendationMessage = null,
+                recommendationCandidates = emptyList()
+            )
+            return
+        }
+        recommendationJob = viewModelScope.launch {
+            delay(250)
+            applyRecommendation(note)
+        }
+    }
+
+    private suspend fun applyRecommendation(note: String) {
+        val type = if (_uiState.value.type == TransactionType.EXPENSE) CategoryType.EXPENSE else CategoryType.INCOME
+        val recommendations = recommender.recommend(note, type)
+        if (recommendations.isEmpty()) {
+            predictedCategoryId = null
+            _uiState.value = _uiState.value.copy(
+                recommendationMessage = "未找到合适推荐，请手动选择类别",
+                recommendationCandidates = emptyList()
+            )
             return
         }
 
-        predictedCategoryId = recommendation.categoryId
+        predictedCategoryId = recommendations.first().categoryId
         _uiState.value = _uiState.value.copy(
-            selectedCategoryId = recommendation.categoryId,
-            recommendationMessage = "已根据备注推荐类别：${recommendation.categoryName}，你仍可手动修改"
+            recommendationMessage = "根据备注为你推荐以下类别，可点按回填：",
+            recommendationCandidates = recommendations
         )
     }
 
@@ -246,4 +337,9 @@ class AddEditTransactionViewModel(
             }
         }
     }
+
+    private data class PendingSave(
+        val item: TransactionItem,
+        val alerts: List<BudgetAlert>
+    )
 }

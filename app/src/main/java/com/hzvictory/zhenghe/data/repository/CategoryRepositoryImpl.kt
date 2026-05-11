@@ -18,6 +18,10 @@ class CategoryRepositoryImpl(
         return categoryDao.observeActiveCategories().map { list -> list.map { it.toItem() } }
     }
 
+    override fun observeAllCategories(): Flow<List<CategoryItem>> {
+        return categoryDao.observeAllCategories().map { list -> list.map { it.toItem() } }
+    }
+
     override suspend fun getByType(type: CategoryType): List<CategoryItem> {
         return categoryDao.getActiveCategoriesByType(type).map { it.toItem() }
     }

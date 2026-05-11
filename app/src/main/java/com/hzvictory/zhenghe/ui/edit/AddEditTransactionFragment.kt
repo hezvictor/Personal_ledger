@@ -13,6 +13,7 @@ import androidx.fragment.app.viewModels
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import com.google.android.material.chip.Chip
 import com.hzvictory.zhenghe.R
 import com.hzvictory.zhenghe.databinding.FragmentAddEditTransactionBinding
 import com.hzvictory.zhenghe.domain.model.TransactionType
@@ -78,6 +79,8 @@ class AddEditTransactionFragment : Fragment(R.layout.fragment_add_edit_transacti
                         }
                         binding.buttonDate.text = DateUtils.formatDate(state.dateMillis)
                         binding.buttonDeleteRecord.isVisible = state.canDelete
+                        binding.layoutAmount.error = state.amountError
+                        binding.layoutCategory.error = state.categoryError
 
                         if (binding.editAmount.text?.toString() != state.amountInput) {
                             binding.editAmount.setText(state.amountInput)
@@ -100,27 +103,24 @@ class AddEditTransactionFragment : Fragment(R.layout.fragment_add_edit_transacti
 
                         binding.textCategoryRecommendation.isVisible = !state.recommendationMessage.isNullOrBlank()
                         binding.textCategoryRecommendation.text = state.recommendationMessage.orEmpty()
+                        renderRecommendationChips(state)
                     }
                 }
                 launch {
                     viewModel.events.collect { event ->
                         when (event) {
                             is AddEditTransactionEvent.Saved -> {
-                                val message = if (event.alerts.isEmpty()) {
-                                    getString(R.string.save_success)
-                                } else {
-                                    getString(
-                                        R.string.save_success_with_alerts,
-                                        event.alerts.joinToString("；") { it.message }
-                                    )
-                                }
-                                Toast.makeText(requireContext(), message, Toast.LENGTH_LONG).show()
+                                Toast.makeText(requireContext(), getString(R.string.save_success), Toast.LENGTH_LONG).show()
                                 navigateUpInApp()
                             }
 
                             AddEditTransactionEvent.Deleted -> {
                                 Toast.makeText(requireContext(), getString(R.string.delete_success), Toast.LENGTH_SHORT).show()
                                 navigateUpInApp()
+                            }
+
+                            is AddEditTransactionEvent.ConfirmSave -> {
+                                showBudgetAlertConfirm(event.alerts.map { it.message })
                             }
 
                             is AddEditTransactionEvent.Message -> {
@@ -153,6 +153,39 @@ class AddEditTransactionFragment : Fragment(R.layout.fragment_add_edit_transacti
             calendar.get(Calendar.MONTH),
             calendar.get(Calendar.DAY_OF_MONTH)
         ).show()
+    }
+
+    private fun renderRecommendationChips(state: AddEditTransactionUiState) {
+        binding.chipGroupCategoryRecommendation.removeAllViews()
+        binding.chipGroupCategoryRecommendation.isVisible = state.recommendationCandidates.isNotEmpty()
+        state.recommendationCandidates.forEach { suggestion ->
+            val chip = Chip(requireContext()).apply {
+                text = suggestion.categoryName
+                isCheckable = false
+                setOnClickListener {
+                    viewModel.selectCategory(suggestion.categoryId)
+                    binding.autoCategory.setText(suggestion.categoryName, false)
+                }
+            }
+            binding.chipGroupCategoryRecommendation.addView(chip)
+        }
+    }
+
+    private fun showBudgetAlertConfirm(messages: List<String>) {
+        AlertDialog.Builder(requireContext())
+            .setTitle(R.string.budget_alert_title)
+            .setMessage(buildString {
+                append(getString(R.string.budget_alert_message))
+                messages.forEach { message ->
+                    append("\n• ")
+                    append(message)
+                }
+            })
+            .setPositiveButton(R.string.budget_alert_continue) { _, _ ->
+                viewModel.confirmSaveAfterAlerts()
+            }
+            .setNegativeButton(R.string.budget_alert_back, null)
+            .show()
     }
 
     override fun onDestroyView() {

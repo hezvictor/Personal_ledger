@@ -9,7 +9,8 @@ import com.hzvictory.zhenghe.databinding.ItemDailyTrendBinding
 import com.hzvictory.zhenghe.utils.CurrencyUtils
 
 class DailyTrendAdapter(
-    private val currencySymbol: () -> String
+    private val currencySymbol: () -> String,
+    private val onClick: (DailyTrendItem) -> Unit
 ) : ListAdapter<DailyTrendItem, DailyTrendAdapter.ViewHolder>(DiffCallback) {
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ViewHolder {
@@ -28,6 +29,7 @@ class DailyTrendAdapter(
             binding.textIncome.text = "收入 ${CurrencyUtils.format(item.incomeInCent, currencySymbol())}"
             binding.textExpense.text = "支出 ${CurrencyUtils.format(item.expenseInCent, currencySymbol())}"
             binding.progressDayTotal.progress = item.progress
+            binding.root.setOnClickListener { onClick(item) }
         }
     }
 

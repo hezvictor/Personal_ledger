@@ -4,6 +4,7 @@ import android.os.Bundle
 import android.view.View
 import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
+import androidx.core.view.isVisible
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.viewModels
 import androidx.lifecycle.Lifecycle
@@ -84,9 +85,22 @@ class LedgerHomeFragment : Fragment(R.layout.fragment_ledger_home) {
                     binding.textTodayExpense.text = CurrencyUtils.format(state.todayExpense, state.currencySymbol)
                     binding.textTodayIncome.text = getString(R.string.today_income) + "  " +
                         CurrencyUtils.format(state.todayIncome, state.currencySymbol)
-                    binding.textBudgetRemaining.text =
-                        CurrencyUtils.format(state.budgetProgress.remainingInCent, state.currencySymbol)
-                    binding.progressBudget.progress = (state.budgetProgress.ratio * 100).toInt().coerceIn(0, 100)
+                    binding.chipGroupRange.check(
+                        when (state.rangeFilter) {
+                            DateRangeFilter.TODAY -> R.id.chip_today
+                            DateRangeFilter.WEEK -> R.id.chip_week
+                            DateRangeFilter.MONTH -> R.id.chip_month
+                            DateRangeFilter.ALL -> R.id.chip_month
+                        }
+                    )
+                    if (state.hasBudget) {
+                        binding.textBudgetRemaining.text =
+                            CurrencyUtils.format(state.budgetProgress.remainingInCent, state.currencySymbol)
+                        binding.progressBudget.progress = (state.budgetProgress.ratio * 100).toInt().coerceIn(0, 100)
+                    } else {
+                        binding.textBudgetRemaining.text = getString(R.string.budget_not_set)
+                        binding.progressBudget.progress = 0
+                    }
                     binding.textMonthSummary.text = getString(
                         R.string.home_month_summary,
                         CurrencyUtils.format(state.monthExpense, state.currencySymbol),
@@ -94,6 +108,10 @@ class LedgerHomeFragment : Fragment(R.layout.fragment_ledger_home) {
                     )
                     binding.textRangeSummary.text = state.rangeDescription
                     adapter.submitList(state.transactions)
+                    binding.textEmpty.isVisible = state.transactions.isEmpty()
+                    if (state.transactions.isEmpty()) {
+                        binding.textEmpty.text = getString(R.string.home_no_recent_transactions)
+                    }
                 }
             }
         }

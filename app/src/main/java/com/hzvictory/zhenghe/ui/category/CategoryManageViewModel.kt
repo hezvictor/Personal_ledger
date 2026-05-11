@@ -7,10 +7,12 @@ import com.hzvictory.zhenghe.data.repository.CategoryRepository
 import com.hzvictory.zhenghe.data.repository.CategoryRepositoryImpl
 import com.hzvictory.zhenghe.domain.model.CategoryItem
 import com.hzvictory.zhenghe.domain.model.CategoryType
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -24,16 +26,35 @@ sealed interface CategoryManageEvent {
     ) : CategoryManageEvent
 }
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class CategoryManageViewModel(
     private val categoryRepository: CategoryRepository
 ) : ViewModel() {
     private val _events = MutableSharedFlow<CategoryManageEvent>()
     val events = _events.asSharedFlow()
 
-    val categories: StateFlow<List<CategoryItem>> = categoryRepository.observeActiveCategories()
+    val uiItems: StateFlow<List<CategoryManageUiItem>> = categoryRepository.observeAllCategories()
+        .mapLatest { categories ->
+            categories.map { item ->
+                val sameType = categories.filter { it.type == item.type }
+                val index = sameType.indexOfFirst { it.id == item.id }
+                CategoryManageUiItem(
+                    item = item,
+                    usageCount = categoryRepository.countLinkedTransactions(item.id),
+                    canMoveUp = index > 0,
+                    canMoveDown = index >= 0 && index < sameType.lastIndex
+                )
+            }
+        }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
-    fun saveCategory(id: Long, name: String, type: CategoryType, sortOrder: Int) {
+    fun saveCategory(
+        id: Long,
+        name: String,
+        type: CategoryType,
+        icon: String,
+        sortOrder: Int
+    ) {
         viewModelScope.launch {
             val trimmedName = name.trim()
             if (trimmedName.isBlank()) {
@@ -45,15 +66,16 @@ class CategoryManageViewModel(
                 return@launch
             }
 
+            val existing = if (id == 0L) null else categoryRepository.getById(id)
             runCatching {
                 categoryRepository.save(
                     CategoryItem(
                         id = id,
                         name = trimmedName,
                         type = type,
-                        icon = "category",
-                        isDefault = false,
-                        isActive = true,
+                        icon = icon,
+                        isDefault = existing?.isDefault ?: false,
+                        isActive = existing?.isActive ?: true,
                         sortOrder = sortOrder
                     )
                 )
@@ -72,16 +94,53 @@ class CategoryManageViewModel(
         }
     }
 
+    fun toggleCategoryActive(item: CategoryItem) {
+        viewModelScope.launch {
+            if (item.isDefault) {
+                _events.emit(CategoryManageEvent.Message("默认分类不能停用"))
+                return@launch
+            }
+            categoryRepository.save(item.copy(isActive = !item.isActive))
+            _events.emit(
+                CategoryManageEvent.Message(
+                    if (item.isActive) "已停用类别“${item.name}”" else "已启用类别“${item.name}”"
+                )
+            )
+        }
+    }
+
+    fun moveCategory(item: CategoryItem, moveUp: Boolean) {
+        viewModelScope.launch {
+            val sameType = uiItems.value.map { it.item }.filter { it.type == item.type }
+            val currentIndex = sameType.indexOfFirst { it.id == item.id }
+            if (currentIndex == -1) return@launch
+            val targetIndex = if (moveUp) currentIndex - 1 else currentIndex + 1
+            if (targetIndex !in sameType.indices) return@launch
+
+            val reordered = sameType.toMutableList()
+            val current = reordered.removeAt(currentIndex)
+            reordered.add(targetIndex, current)
+            reordered.forEachIndexed { index, category ->
+                categoryRepository.save(category.copy(sortOrder = index + 1))
+            }
+            _events.emit(CategoryManageEvent.Message("已更新类别排序"))
+        }
+    }
+
     fun requestDelete(item: CategoryItem) {
         viewModelScope.launch {
+            if (item.isDefault) {
+                _events.emit(CategoryManageEvent.Message("默认分类不能删除"))
+                return@launch
+            }
             val usageCount = categoryRepository.countLinkedTransactions(item.id)
             if (usageCount == 0) {
                 _events.emit(CategoryManageEvent.ConfirmDeleteUnused(item))
                 return@launch
             }
 
-            val candidates = categories.value.filter { candidate ->
-                candidate.type == item.type && candidate.id != item.id
+            val candidates = uiItems.value.map { it.item }.filter { candidate ->
+                candidate.type == item.type && candidate.id != item.id && candidate.isActive
             }
             _events.emit(
                 CategoryManageEvent.ConfirmDeleteInUse(
@@ -103,7 +162,7 @@ class CategoryManageViewModel(
     fun deleteWithTransactions(item: CategoryItem) {
         viewModelScope.launch {
             categoryRepository.deleteWithTransactions(item.id)
-            _events.emit(CategoryManageEvent.Message("已删除类别“${item.name}”及关联数据"))
+            _events.emit(CategoryManageEvent.Message("已删除类别“${item.name}”及关联记录"))
         }
     }
 

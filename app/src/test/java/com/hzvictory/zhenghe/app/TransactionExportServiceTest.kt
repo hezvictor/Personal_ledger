@@ -20,8 +20,14 @@ class TransactionExportServiceTest {
         val service = TransactionExportService(
             transactionRepository = object : TransactionRepository {
                 override fun observeRecentTransactions(limit: Int): Flow<List<TransactionItem>> = flowOf(emptyList())
-                override fun observeTransactions(startMillis: Long?, endMillis: Long?, keyword: String, categoryId: Long?): Flow<List<TransactionItem>> = flowOf(emptyList())
-                override fun observeAvailableMonths(): Flow<List<String>> = flowOf(emptyList())
+                override fun observeTransactions(
+                    startMillis: Long?,
+                    endMillis: Long?,
+                    keyword: String,
+                    categoryId: Long?,
+                    deletedOnly: Boolean
+                ): Flow<List<TransactionItem>> = flowOf(emptyList())
+                override fun observeAvailableMonths(deletedOnly: Boolean): Flow<List<String>> = flowOf(emptyList())
                 override fun observeSummary(startMillis: Long?, endMillis: Long?): Flow<TransactionSummary> = flowOf(TransactionSummary())
                 override fun observeExpenseCategoryTotals(startMillis: Long?, endMillis: Long?): Flow<List<CategoryTotal>> = flowOf(emptyList())
                 override fun observeMonthlyTotals(startMillis: Long, limit: Int): Flow<List<MonthlyTotal>> = flowOf(emptyList())
@@ -29,6 +35,10 @@ class TransactionExportServiceTest {
                 override suspend fun insertOrUpdate(item: TransactionItem) = Unit
                 override suspend fun delete(id: Long) = Unit
                 override suspend fun delete(ids: List<Long>) = Unit
+                override suspend fun restore(ids: List<Long>) = Unit
+                override suspend fun hardDelete(ids: List<Long>) = Unit
+                override suspend fun updateCategory(ids: List<Long>, categoryId: Long) = Unit
+                override suspend fun updateDate(ids: List<Long>, dateMillis: Long) = Unit
                 override suspend fun exportRows(): List<TransactionItem> = listOf(
                     TransactionItem(1, TransactionType.EXPENSE, 2_500L, 1L, "餐饮", 1_700_000_000_000L, "午饭")
                 )

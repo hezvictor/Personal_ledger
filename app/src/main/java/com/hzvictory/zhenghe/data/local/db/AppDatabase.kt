@@ -21,7 +21,7 @@ import com.hzvictory.zhenghe.data.repository.CategoryRepositoryImpl
 
 @Database(
     entities = [TransactionEntity::class, CategoryEntity::class, BudgetEntity::class, FeedbackSampleEntity::class],
-    version = 2,
+    version = 3,
     exportSchema = false
 )
 @TypeConverters(EnumConverter::class)
@@ -46,6 +46,7 @@ abstract class AppDatabase : RoomDatabase() {
                 )
                     .fallbackToDestructiveMigration(false)
                     .addMigrations(MIGRATION_1_2)
+                    .addMigrations(MIGRATION_2_3)
                     .addCallback(SeedCallback())
                     .build()
                     .also { INSTANCE = it }
@@ -60,8 +61,34 @@ abstract class AppDatabase : RoomDatabase() {
         private val MIGRATION_1_2 = object : Migration(1, 2) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE categories ADD COLUMN nameNormalized TEXT NOT NULL DEFAULT ''")
-                db.execSQL("UPDATE categories SET nameNormalized = LOWER(TRIM(name)) WHERE nameNormalized = ''")
+                db.execSQL(
+                    """
+                    UPDATE categories
+                    SET nameNormalized = CASE
+                        WHEN TRIM(name) = '' THEN 'category_' || id
+                        ELSE LOWER(TRIM(name))
+                    END
+                    WHERE nameNormalized = ''
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    UPDATE categories
+                    SET nameNormalized = nameNormalized || '_' || id
+                    WHERE id NOT IN (
+                        SELECT MIN(id)
+                        FROM categories
+                        GROUP BY nameNormalized
+                    )
+                    """.trimIndent()
+                )
                 db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS index_categories_nameNormalized ON categories(nameNormalized)")
+            }
+        }
+
+        private val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE transactions ADD COLUMN deletedAt INTEGER")
             }
         }
     }

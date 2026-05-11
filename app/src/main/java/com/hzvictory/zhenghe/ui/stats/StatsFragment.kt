@@ -10,6 +10,7 @@ import androidx.fragment.app.viewModels
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import androidx.navigation.fragment.findNavController
 import androidx.recyclerview.widget.LinearLayoutManager
 import com.hzvictory.zhenghe.R
 import com.hzvictory.zhenghe.databinding.FragmentStatsBinding
@@ -28,9 +29,21 @@ class StatsFragment : Fragment(R.layout.fragment_stats) {
         StatsViewModel.factory(appContainer.transactionRepository, appContainer.settingsRepository)
     }
 
-    private val categoryAdapter by lazy { CategoryTotalAdapter { currency } }
-    private val dailyTrendAdapter by lazy { DailyTrendAdapter { currency } }
-    private val monthlyAdapter by lazy { MonthlyTotalAdapter { currency } }
+    private val categoryAdapter by lazy {
+        CategoryTotalAdapter({ currency }) { item ->
+            navigateToDataManagement(month = viewModel.uiState.value.selectedMonth, categoryId = item.categoryId)
+        }
+    }
+    private val dailyTrendAdapter by lazy {
+        DailyTrendAdapter({ currency }) {
+            navigateToDataManagement(month = viewModel.uiState.value.selectedMonth)
+        }
+    }
+    private val monthlyAdapter by lazy {
+        MonthlyTotalAdapter({ currency }) { item ->
+            navigateToDataManagement(month = item.period)
+        }
+    }
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
@@ -58,6 +71,9 @@ class StatsFragment : Fragment(R.layout.fragment_stats) {
                     categoryAdapter.submitList(state.categoryTotals)
                     dailyTrendAdapter.submitList(state.dailyTrends)
                     monthlyAdapter.submitList(state.monthlyTotals)
+                    binding.viewPieChart.submit(state.pieChartEntries)
+                    binding.viewLineChart.submit(state.lineChartEntries)
+                    binding.viewBarChart.submit(state.barChartEntries)
                     binding.groupStatsContent.isVisible = !state.empty
                     binding.textEmpty.isVisible = state.empty
                 }
@@ -90,6 +106,16 @@ class StatsFragment : Fragment(R.layout.fragment_stats) {
         )
         val balanceColor = if (state.balanceInCent >= 0L) R.color.income else R.color.expense
         binding.textBalanceValue.setTextColor(ContextCompat.getColor(requireContext(), balanceColor))
+    }
+
+    private fun navigateToDataManagement(month: String? = null, categoryId: Long? = null) {
+        findNavController().navigate(
+            R.id.dataManagementFragment,
+            Bundle().apply {
+                putString("selectedMonth", month)
+                putLong("selectedCategoryId", categoryId ?: -1L)
+            }
+        )
     }
 
     override fun onDestroyView() {

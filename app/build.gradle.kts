@@ -1,7 +1,24 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.kapt")
+}
+
+val localProperties = Properties().apply {
+    val file = rootProject.file("local.properties")
+    if (file.exists()) {
+        file.inputStream().use(::load)
+    }
+}
+
+fun localProperty(name: String, defaultValue: String = ""): String {
+    return localProperties.getProperty(name, defaultValue)
+}
+
+fun String.asBuildConfigValue(): String {
+    return "\"" + replace("\\", "\\\\").replace("\"", "\\\"") + "\""
 }
 
 android {
@@ -20,6 +37,11 @@ android {
         versionName = "1.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+
+        buildConfigField("String", "AI_BASE_URL", localProperty("AI_BASE_URL").asBuildConfigValue())
+        buildConfigField("String", "AI_MODEL", localProperty("AI_MODEL").asBuildConfigValue())
+        buildConfigField("String", "DASHSCOPE_API_KEY", localProperty("DASHSCOPE_API_KEY").asBuildConfigValue())
+        buildConfigField("String", "DASHSCOPE_BASE_URL", localProperty("DASHSCOPE_BASE_URL").asBuildConfigValue())
     }
 
     buildTypes {
@@ -42,6 +64,7 @@ android {
     }
 
     buildFeatures {
+        buildConfig = true
         viewBinding = true
     }
 

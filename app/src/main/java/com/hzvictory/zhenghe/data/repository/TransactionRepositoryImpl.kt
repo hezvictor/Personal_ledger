@@ -22,7 +22,8 @@ class TransactionRepositoryImpl(
                     categoryId = row.categoryId,
                     categoryName = row.categoryName,
                     dateMillis = row.dateMillis,
-                    note = row.note
+                    note = row.note,
+                    deletedAt = row.deletedAt
                 )
             }
         }
@@ -32,9 +33,10 @@ class TransactionRepositoryImpl(
         startMillis: Long?,
         endMillis: Long?,
         keyword: String,
-        categoryId: Long?
+        categoryId: Long?,
+        deletedOnly: Boolean
     ): Flow<List<TransactionItem>> {
-        return transactionDao.observeTransactions(startMillis, endMillis, keyword, categoryId).map { rows ->
+        return transactionDao.observeTransactions(startMillis, endMillis, keyword, categoryId, deletedOnly).map { rows ->
             rows.map { row ->
                 TransactionItem(
                     id = row.id,
@@ -43,14 +45,15 @@ class TransactionRepositoryImpl(
                     categoryId = row.categoryId,
                     categoryName = row.categoryName,
                     dateMillis = row.dateMillis,
-                    note = row.note
+                    note = row.note,
+                    deletedAt = row.deletedAt
                 )
             }
         }
     }
 
-    override fun observeAvailableMonths(): Flow<List<String>> {
-        return transactionDao.observeAvailableMonths()
+    override fun observeAvailableMonths(deletedOnly: Boolean): Flow<List<String>> {
+        return transactionDao.observeAvailableMonths(deletedOnly)
     }
 
     override fun observeSummary(startMillis: Long?, endMillis: Long?): Flow<TransactionSummary> {
@@ -83,7 +86,8 @@ class TransactionRepositoryImpl(
                 categoryId = entity.categoryId,
                 categoryName = "",
                 dateMillis = entity.dateMillis,
-                note = entity.note
+                note = entity.note,
+                deletedAt = entity.deletedAt
             )
         }
     }
@@ -98,7 +102,8 @@ class TransactionRepositoryImpl(
             dateMillis = item.dateMillis,
             note = item.note,
             createdAt = if (item.id == 0L) now else (transactionDao.getById(item.id)?.createdAt ?: now),
-            updatedAt = now
+            updatedAt = now,
+            deletedAt = item.deletedAt
         )
         if (item.id == 0L) {
             transactionDao.insert(entity)
@@ -108,11 +113,33 @@ class TransactionRepositoryImpl(
     }
 
     override suspend fun delete(id: Long) {
-        transactionDao.getById(id)?.let { transactionDao.delete(it) }
+        delete(listOf(id))
     }
 
     override suspend fun delete(ids: List<Long>) {
+        if (ids.isEmpty()) return
+        val now = System.currentTimeMillis()
+        transactionDao.softDeleteByIds(ids, now, now)
+    }
+
+    override suspend fun restore(ids: List<Long>) {
+        if (ids.isEmpty()) return
+        transactionDao.restoreByIds(ids, System.currentTimeMillis())
+    }
+
+    override suspend fun hardDelete(ids: List<Long>) {
+        if (ids.isEmpty()) return
         transactionDao.deleteByIds(ids)
+    }
+
+    override suspend fun updateCategory(ids: List<Long>, categoryId: Long) {
+        if (ids.isEmpty()) return
+        transactionDao.updateCategoryByIds(ids, categoryId, System.currentTimeMillis())
+    }
+
+    override suspend fun updateDate(ids: List<Long>, dateMillis: Long) {
+        if (ids.isEmpty()) return
+        transactionDao.updateDateByIds(ids, dateMillis, System.currentTimeMillis())
     }
 
     override suspend fun exportRows(): List<TransactionItem> {
@@ -124,7 +151,8 @@ class TransactionRepositoryImpl(
                 categoryId = it.categoryId,
                 categoryName = it.categoryName,
                 dateMillis = it.dateMillis,
-                note = it.note
+                note = it.note,
+                deletedAt = it.deletedAt
             )
         }
     }
@@ -138,7 +166,8 @@ class TransactionRepositoryImpl(
                 categoryId = it.categoryId,
                 categoryName = "",
                 dateMillis = it.dateMillis,
-                note = it.note
+                note = it.note,
+                deletedAt = it.deletedAt
             )
         }
     }

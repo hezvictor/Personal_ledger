@@ -199,6 +199,12 @@
                 android:textColor="@color/text_primary"
                 android:textStyle="bold" />
 
+            <com.hzvictory.zhenghe.ui.stats.SimplePieChartView
+                android:id="@+id/view_pie_chart"
+                android:layout_width="match_parent"
+                android:layout_height="220dp"
+                android:layout_marginTop="8dp" />
+
             <androidx.recyclerview.widget.RecyclerView
                 android:id="@+id/recycler_category_totals"
                 android:layout_width="match_parent"
@@ -213,6 +219,12 @@
                 android:textColor="@color/text_primary"
                 android:textStyle="bold" />
 
+            <com.hzvictory.zhenghe.ui.stats.SimpleLineChartView
+                android:id="@+id/view_line_chart"
+                android:layout_width="match_parent"
+                android:layout_height="220dp"
+                android:layout_marginTop="8dp" />
+
             <androidx.recyclerview.widget.RecyclerView
                 android:id="@+id/recycler_daily_trends"
                 android:layout_width="match_parent"
@@ -226,6 +238,12 @@
                 android:text="@string/stats_recent_months"
                 android:textColor="@color/text_primary"
                 android:textStyle="bold" />
+
+            <com.hzvictory.zhenghe.ui.stats.SimpleBarChartView
+                android:id="@+id/view_bar_chart"
+                android:layout_width="match_parent"
+                android:layout_height="220dp"
+                android:layout_marginTop="8dp" />
 
             <androidx.recyclerview.widget.RecyclerView
                 android:id="@+id/recycler_monthly_totals"

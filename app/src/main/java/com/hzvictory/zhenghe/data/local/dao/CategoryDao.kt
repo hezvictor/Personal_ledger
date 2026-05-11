@@ -20,6 +20,9 @@ interface CategoryDao {
     @Query("SELECT * FROM categories WHERE isActive = 1 ORDER BY type ASC, sortOrder ASC, id ASC")
     fun observeActiveCategories(): Flow<List<CategoryEntity>>
 
+    @Query("SELECT * FROM categories ORDER BY type ASC, sortOrder ASC, id ASC")
+    fun observeAllCategories(): Flow<List<CategoryEntity>>
+
     @Query("SELECT * FROM categories WHERE type = :type AND isActive = 1 ORDER BY sortOrder ASC, id ASC")
     suspend fun getActiveCategoriesByType(type: CategoryType): List<CategoryEntity>
 
@@ -39,7 +42,7 @@ interface CategoryDao {
     )
     suspend fun existsByNameNormalized(nameNormalized: String, excludeId: Long): Boolean
 
-    @Query("SELECT COUNT(*) FROM transactions WHERE categoryId = :categoryId")
+    @Query("SELECT COUNT(*) FROM transactions WHERE categoryId = :categoryId AND deletedAt IS NULL")
     suspend fun countLinkedTransactions(categoryId: Long): Int
 
     @Query("DELETE FROM categories WHERE id = :id")

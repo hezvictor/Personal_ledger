@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.hzvictory.zhenghe.data.repository.SettingsRepository
 import com.hzvictory.zhenghe.domain.model.Sensitivity
+import com.hzvictory.zhenghe.domain.model.ThemeMode
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.map
@@ -15,7 +16,7 @@ class ProfileViewModel(
 ) : ViewModel() {
     val settingsSummary: StateFlow<String> = settingsRepository.observeSettings()
         .map { settings ->
-            "货币 ${settings.currencySymbol} · AI 推荐${if (settings.aiRecommendationEnabled) "已开启" else "已关闭"} · 灵敏度 ${settings.sensitivity.label()}"
+            "货币 ${settings.currencySymbol} · 推荐${if (settings.aiRecommendationEnabled) "已开启" else "已关闭"} · 灵敏度 ${settings.sensitivity.label()} · 主题 ${settings.themeMode.label()}"
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), "")
 
@@ -35,4 +36,10 @@ private fun Sensitivity.label(): String = when (this) {
     Sensitivity.LOOSE -> "宽松"
     Sensitivity.NORMAL -> "正常"
     Sensitivity.STRICT -> "严格"
+}
+
+private fun ThemeMode.label(): String = when (this) {
+    ThemeMode.SYSTEM -> "跟随系统"
+    ThemeMode.LIGHT -> "浅色"
+    ThemeMode.DARK -> "深色"
 }

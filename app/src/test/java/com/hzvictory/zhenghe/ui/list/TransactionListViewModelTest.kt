@@ -51,12 +51,22 @@ class TransactionListViewModelTest {
         var lastEnd: Long? = null
 
         override fun observeRecentTransactions(limit: Int): Flow<List<TransactionItem>> = flowOf(emptyList())
-        override fun observeTransactions(startMillis: Long?, endMillis: Long?, keyword: String, categoryId: Long?): Flow<List<TransactionItem>> {
+
+        override fun observeTransactions(
+            startMillis: Long?,
+            endMillis: Long?,
+            keyword: String,
+            categoryId: Long?,
+            deletedOnly: Boolean
+        ): Flow<List<TransactionItem>> {
             lastStart = startMillis
             lastEnd = endMillis
-            return flowOf(listOf(TransactionItem(1, TransactionType.EXPENSE, 1000L, 1L, "餐饮", 0L, "午饭")))
+            return flowOf(listOf(TransactionItem(1, TransactionType.EXPENSE, 1000L, 1L, "Food", 0L, "Lunch")))
         }
-        override fun observeAvailableMonths(): Flow<List<String>> = flowOf(listOf("2026-05", "2026-04", "2026-03"))
+
+        override fun observeAvailableMonths(deletedOnly: Boolean): Flow<List<String>> =
+            flowOf(listOf("2026-05", "2026-04", "2026-03"))
+
         override fun observeSummary(startMillis: Long?, endMillis: Long?): Flow<TransactionSummary> = flowOf(TransactionSummary())
         override fun observeExpenseCategoryTotals(startMillis: Long?, endMillis: Long?): Flow<List<CategoryTotal>> = flowOf(emptyList())
         override fun observeMonthlyTotals(startMillis: Long, limit: Int): Flow<List<MonthlyTotal>> = flowOf(emptyList())
@@ -64,6 +74,10 @@ class TransactionListViewModelTest {
         override suspend fun insertOrUpdate(item: TransactionItem) = Unit
         override suspend fun delete(id: Long) = Unit
         override suspend fun delete(ids: List<Long>) = Unit
+        override suspend fun restore(ids: List<Long>) = Unit
+        override suspend fun hardDelete(ids: List<Long>) = Unit
+        override suspend fun updateCategory(ids: List<Long>, categoryId: Long) = Unit
+        override suspend fun updateDate(ids: List<Long>, dateMillis: Long) = Unit
         override suspend fun exportRows(): List<TransactionItem> = emptyList()
         override suspend fun getTransactionHistoryByNote(normalizedNote: String): List<TransactionItem> = emptyList()
         override suspend fun migrateCategory(sourceCategoryId: Long, targetCategoryId: Long) = Unit
@@ -72,7 +86,7 @@ class TransactionListViewModelTest {
     }
 
     private class FakeSettingsRepository : SettingsRepository {
-        override fun observeSettings(): Flow<AppSettings> = MutableStateFlow(AppSettings(currencySymbol = "¥"))
+        override fun observeSettings(): Flow<AppSettings> = MutableStateFlow(AppSettings(currencySymbol = "$"))
         override suspend fun update(settings: AppSettings) = Unit
     }
 }

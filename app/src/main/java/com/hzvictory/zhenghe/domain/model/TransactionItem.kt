@@ -7,5 +7,6 @@ data class TransactionItem(
     val categoryId: Long,
     val categoryName: String,
     val dateMillis: Long,
-    val note: String
+    val note: String,
+    val deletedAt: Long? = null
 )

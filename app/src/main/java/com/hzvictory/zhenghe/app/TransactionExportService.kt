@@ -13,7 +13,15 @@ class TransactionExportService(
     private val csvExporter: CsvExporter
 ) {
     suspend fun exportAll(writer: Writer, currencySymbol: String = "¥") {
-        val rows = transactionRepository.exportRows().map {
+        exportTransactions(writer, transactionRepository.exportRows(), currencySymbol)
+    }
+
+    fun exportTransactions(
+        writer: Writer,
+        transactions: List<com.hzvictory.zhenghe.domain.model.TransactionItem>,
+        currencySymbol: String = "¥"
+    ) {
+        val rows = transactions.map {
             CsvExportRow(
                 typeLabel = if (it.type == TransactionType.EXPENSE) "支出" else "收入",
                 amountText = CurrencyUtils.format(it.amountInCent, currencySymbol),

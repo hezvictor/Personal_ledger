@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -51,7 +52,7 @@ class TransactionDaoTest {
     fun observeRecentTransactions_shouldJoinCategoryNames() = runBlocking {
         val categoryId = categoryDao.insert(
             CategoryEntity(
-                name = "餐饮",
+                name = "Food",
                 type = CategoryType.EXPENSE,
                 icon = "restaurant",
                 isDefault = true,
@@ -65,7 +66,7 @@ class TransactionDaoTest {
                 amountInCent = 2_500L,
                 categoryId = categoryId,
                 dateMillis = 10_000L,
-                note = "午饭",
+                note = "Lunch",
                 createdAt = 1L,
                 updatedAt = 1L
             )
@@ -74,19 +75,20 @@ class TransactionDaoTest {
         val rows = transactionDao.observeRecentTransactions(10).first()
 
         assertEquals(1, rows.size)
-        assertEquals("餐饮", rows.first().categoryName)
+        assertEquals("Food", rows.first().categoryName)
+        assertNull(rows.first().deletedAt)
     }
 
     @Test
     fun observeSummary_andMigrateCategory_shouldReturnExpectedValues() = runBlocking {
         val sourceId = categoryDao.insert(
-            CategoryEntity(name = "交通", type = CategoryType.EXPENSE, icon = "bus", isDefault = true, isActive = true, sortOrder = 1)
+            CategoryEntity(name = "Transport", type = CategoryType.EXPENSE, icon = "bus", isDefault = true, isActive = true, sortOrder = 1)
         )
         val targetId = categoryDao.insert(
-            CategoryEntity(name = "其他支出", type = CategoryType.EXPENSE, icon = "category", isDefault = true, isActive = true, sortOrder = 2)
+            CategoryEntity(name = "Other", type = CategoryType.EXPENSE, icon = "category", isDefault = true, isActive = true, sortOrder = 2)
         )
         val incomeCategoryId = categoryDao.insert(
-            CategoryEntity(name = "工资", type = CategoryType.INCOME, icon = "payments", isDefault = true, isActive = true, sortOrder = 3)
+            CategoryEntity(name = "Salary", type = CategoryType.INCOME, icon = "payments", isDefault = true, isActive = true, sortOrder = 3)
         )
 
         transactionDao.insert(
@@ -95,7 +97,7 @@ class TransactionDaoTest {
                 amountInCent = 1_200L,
                 categoryId = sourceId,
                 dateMillis = 1_000L,
-                note = "地铁",
+                note = "Subway",
                 createdAt = 1L,
                 updatedAt = 1L
             )
@@ -106,7 +108,7 @@ class TransactionDaoTest {
                 amountInCent = 8_000L,
                 categoryId = incomeCategoryId,
                 dateMillis = 2_000L,
-                note = "工资",
+                note = "Salary",
                 createdAt = 1L,
                 updatedAt = 1L
             )
@@ -117,45 +119,95 @@ class TransactionDaoTest {
         assertEquals(1_200L, summary.expenseInCent)
 
         transactionDao.migrateCategory(sourceId, targetId)
-        val rows = transactionDao.observeTransactions(null, null, "", targetId).first()
+        val rows = transactionDao.observeTransactions(null, null, "", targetId, false).first()
         assertEquals(1, rows.size)
         assertEquals(targetId, rows.single().categoryId)
     }
 
     @Test
-    fun exportRowsAndExpenseQueries_shouldReturnExpectedData() = runBlocking {
+    fun softDelete_restore_andHardDelete_shouldAffectQueryResults() = runBlocking {
         val categoryId = categoryDao.insert(
-            CategoryEntity(name = "餐饮", type = CategoryType.EXPENSE, icon = "restaurant", isDefault = true, isActive = true, sortOrder = 1)
+            CategoryEntity(name = "Food", type = CategoryType.EXPENSE, icon = "restaurant", isDefault = true, isActive = true, sortOrder = 1)
         )
-        transactionDao.insert(
+        val firstId = transactionDao.insert(
             TransactionEntity(
                 type = TransactionType.EXPENSE,
                 amountInCent = 1_000L,
                 categoryId = categoryId,
                 dateMillis = 10_000L,
-                note = "早餐",
+                note = "Breakfast",
                 createdAt = 1L,
                 updatedAt = 1L
             )
         )
-        transactionDao.insert(
+        val secondId = transactionDao.insert(
             TransactionEntity(
                 type = TransactionType.EXPENSE,
                 amountInCent = 2_000L,
                 categoryId = categoryId,
                 dateMillis = 20_000L,
-                note = "晚餐",
+                note = "Dinner",
                 createdAt = 1L,
                 updatedAt = 1L
             )
         )
 
+        transactionDao.softDeleteByIds(listOf(secondId), deletedAt = 99L, updatedAt = 99L)
+
+        val activeRows = transactionDao.observeTransactions(null, null, "", null, false).first()
+        val deletedRows = transactionDao.observeTransactions(null, null, "", null, true).first()
+        val activeMonths = transactionDao.observeAvailableMonths(false).first()
+        val deletedMonths = transactionDao.observeAvailableMonths(true).first()
+
+        assertEquals(listOf(firstId), activeRows.map { it.id })
+        assertEquals(listOf(secondId), deletedRows.map { it.id })
+        assertEquals(listOf("1970-01"), activeMonths)
+        assertEquals(listOf("1970-01"), deletedMonths)
+        assertEquals(1, transactionDao.getAllExportRows().size)
+
+        transactionDao.restoreByIds(listOf(secondId), updatedAt = 100L)
+        assertEquals(2, transactionDao.observeTransactions(null, null, "", null, false).first().size)
+
+        transactionDao.deleteByIds(listOf(firstId))
+        val remaining = transactionDao.observeTransactions(null, null, "", null, false).first()
+        assertEquals(listOf(secondId), remaining.map { it.id })
+    }
+
+    @Test
+    fun exportRowsAndExpenseQueries_shouldIgnoreDeletedData() = runBlocking {
+        val categoryId = categoryDao.insert(
+            CategoryEntity(name = "Food", type = CategoryType.EXPENSE, icon = "restaurant", isDefault = true, isActive = true, sortOrder = 1)
+        )
+        val activeId = transactionDao.insert(
+            TransactionEntity(
+                type = TransactionType.EXPENSE,
+                amountInCent = 1_000L,
+                categoryId = categoryId,
+                dateMillis = 10_000L,
+                note = "Breakfast",
+                createdAt = 1L,
+                updatedAt = 1L
+            )
+        )
+        val deletedId = transactionDao.insert(
+            TransactionEntity(
+                type = TransactionType.EXPENSE,
+                amountInCent = 2_000L,
+                categoryId = categoryId,
+                dateMillis = 20_000L,
+                note = "Dinner",
+                createdAt = 1L,
+                updatedAt = 1L
+            )
+        )
+        transactionDao.softDeleteByIds(listOf(deletedId), deletedAt = 50L, updatedAt = 50L)
+
         val exportRows = transactionDao.getAllExportRows()
         val values = transactionDao.getExpenseValuesByCategory(categoryId, 0L, 30_000L)
         val sum = transactionDao.getExpenseSum(0L, 30_000L, categoryId)
 
-        assertEquals(2, exportRows.size)
-        assertEquals(listOf(2_000L, 1_000L), values)
-        assertEquals(3_000L, sum)
+        assertEquals(listOf(activeId), exportRows.map { it.id })
+        assertEquals(listOf(1_000L), values)
+        assertEquals(1_000L, sum)
     }
 }

@@ -11,6 +11,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import com.hzvictory.zhenghe.R
 import com.hzvictory.zhenghe.databinding.FragmentSettingsBinding
 import com.hzvictory.zhenghe.domain.model.Sensitivity
+import com.hzvictory.zhenghe.domain.model.ThemeMode
 import com.hzvictory.zhenghe.ui.common.appContainer
 import com.hzvictory.zhenghe.ui.common.navigateUpInApp
 import com.hzvictory.zhenghe.ui.common.setupDetailToolbar
@@ -35,7 +36,17 @@ class SettingsFragment : Fragment(R.layout.fragment_settings) {
                 binding.radioStrict.isChecked -> Sensitivity.STRICT
                 else -> Sensitivity.NORMAL
             }
-            viewModel.save(binding.editCurrency.text?.toString().orEmpty(), binding.switchAi.isChecked, sensitivity)
+            val themeMode = when {
+                binding.radioThemeLight.isChecked -> ThemeMode.LIGHT
+                binding.radioThemeDark.isChecked -> ThemeMode.DARK
+                else -> ThemeMode.SYSTEM
+            }
+            viewModel.save(
+                currency = binding.editCurrency.text?.toString().orEmpty(),
+                themeMode = themeMode,
+                aiEnabled = binding.switchAi.isChecked,
+                sensitivity = sensitivity
+            )
             Toast.makeText(requireContext(), getString(R.string.save_success), Toast.LENGTH_SHORT).show()
         }
 
@@ -46,6 +57,11 @@ class SettingsFragment : Fragment(R.layout.fragment_settings) {
                         binding.editCurrency.setText(settings.currencySymbol)
                     }
                     binding.switchAi.isChecked = settings.aiRecommendationEnabled
+                    when (settings.themeMode) {
+                        ThemeMode.SYSTEM -> binding.radioThemeSystem.isChecked = true
+                        ThemeMode.LIGHT -> binding.radioThemeLight.isChecked = true
+                        ThemeMode.DARK -> binding.radioThemeDark.isChecked = true
+                    }
                     when (settings.sensitivity) {
                         Sensitivity.LOOSE -> binding.radioLoose.isChecked = true
                         Sensitivity.NORMAL -> binding.radioNormal.isChecked = true

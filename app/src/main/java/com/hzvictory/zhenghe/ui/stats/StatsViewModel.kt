@@ -37,6 +37,9 @@ data class StatsUiState(
     val categoryTotals: List<CategoryTotal> = emptyList(),
     val dailyTrends: List<DailyTrendItem> = emptyList(),
     val monthlyTotals: List<MonthlyTotal> = emptyList(),
+    val pieChartEntries: List<PieChartEntry> = emptyList(),
+    val barChartEntries: List<BarChartEntry> = emptyList(),
+    val lineChartEntries: List<LineChartEntry> = emptyList(),
     val empty: Boolean = true
 )
 
@@ -99,6 +102,9 @@ class StatsViewModel(
             categoryTotals = categoryTotals,
             dailyTrends = transactions.buildDailyTrends(),
             monthlyTotals = monthlyTotals,
+            pieChartEntries = categoryTotals.map { PieChartEntry(it.categoryName, it.totalInCent) }.take(5),
+            barChartEntries = monthlyTotals.map { BarChartEntry(it.period, it.expenseInCent) },
+            lineChartEntries = transactions.buildDailyTrends().map { LineChartEntry(it.label, it.expenseInCent + it.incomeInCent) },
             empty = transactions.isEmpty()
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), StatsUiState())

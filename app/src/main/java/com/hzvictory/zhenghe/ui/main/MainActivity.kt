@@ -1,17 +1,36 @@
 package com.hzvictory.zhenghe.ui.main
 
 import android.os.Bundle
+import androidx.appcompat.app.AppCompatDelegate
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.isVisible
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.navigation.fragment.NavHostFragment
 import androidx.navigation.navOptions
 import com.hzvictory.zhenghe.R
+import com.hzvictory.zhenghe.app.FinanceApplication
 import com.hzvictory.zhenghe.databinding.ActivityMainBinding
+import com.hzvictory.zhenghe.domain.model.ThemeMode
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 
 class MainActivity : AppCompatActivity() {
     private lateinit var binding: ActivityMainBinding
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        applyTheme(
+            runBlocking {
+                (application as FinanceApplication)
+                    .appContainer
+                    .settingsRepository
+                    .observeSettings()
+                    .first()
+                    .themeMode
+            }
+        )
         super.onCreate(savedInstanceState)
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
@@ -54,5 +73,23 @@ class MainActivity : AppCompatActivity() {
                 binding.bottomNavigation.selectedItemId = destination.id
             }
         }
+
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                (application as FinanceApplication).appContainer.settingsRepository.observeSettings().collect { settings ->
+                    applyTheme(settings.themeMode)
+                }
+            }
+        }
+    }
+
+    private fun applyTheme(themeMode: ThemeMode) {
+        AppCompatDelegate.setDefaultNightMode(
+            when (themeMode) {
+                ThemeMode.SYSTEM -> AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM
+                ThemeMode.LIGHT -> AppCompatDelegate.MODE_NIGHT_NO
+                ThemeMode.DARK -> AppCompatDelegate.MODE_NIGHT_YES
+            }
+        )
     }
 }

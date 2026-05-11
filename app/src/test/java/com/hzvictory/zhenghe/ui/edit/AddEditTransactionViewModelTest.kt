@@ -55,21 +55,15 @@ class AddEditTransactionViewModelTest {
     }
 
     @Test
-    fun firstNoteInput_shouldApplyInitialRecommendationOnlyOnce() = runTest {
+    fun firstNoteInput_shouldProvideRecommendationCandidates() = runTest {
         val viewModel = createViewModel()
         advanceUntilIdle()
 
         viewModel.updateNote("午饭")
         advanceUntilIdle()
-        val firstRecommendedId = viewModel.uiState.value.selectedCategoryId
 
-        viewModel.selectCategory(3L)
-        viewModel.updateNote("午饭加奶茶")
-        advanceUntilIdle()
-
-        assertEquals(firstRecommendedId, 1L)
-        assertEquals(3L, viewModel.uiState.value.selectedCategoryId)
-        assertNull(viewModel.uiState.value.recommendationMessage)
+        assertTrue(viewModel.uiState.value.recommendationCandidates.isNotEmpty())
+        assertTrue(viewModel.uiState.value.recommendationMessage.orEmpty().isNotBlank())
     }
 
     @Test
@@ -107,7 +101,7 @@ class AddEditTransactionViewModelTest {
     }
 
     @Test
-    fun save_whenBudgetWarningExists_shouldStillSaveWithoutConfirmation() = runTest {
+    fun save_whenBudgetWarningExists_shouldRequireConfirmationThenPersist() = runTest {
         val transactionRepository = FakeTransactionRepository(
             expenseValues = listOf(1_000L, 1_100L, 1_200L),
             totalExpenseSum = 4_000L,
@@ -141,24 +135,29 @@ class AddEditTransactionViewModelTest {
         viewModel.save()
         advanceUntilIdle()
 
-        val savedEvent = event.await() as AddEditTransactionEvent.Saved
+        val confirmEvent = event.await() as AddEditTransactionEvent.ConfirmSave
+        assertEquals(0, transactionRepository.saved.size)
+        assertTrue(confirmEvent.alerts.isNotEmpty())
+
+        val savedEvent = CompletableDeferred<AddEditTransactionEvent>()
+        backgroundScope.launch { savedEvent.complete(viewModel.events.first { it is AddEditTransactionEvent.Saved }) }
+        viewModel.confirmSaveAfterAlerts()
+        advanceUntilIdle()
+
         assertEquals(1, transactionRepository.saved.size)
-        assertTrue(savedEvent.alerts.isNotEmpty())
+        assertTrue((savedEvent.await() as AddEditTransactionEvent.Saved).alerts.isNotEmpty())
     }
 
     @Test
-    fun save_withInvalidAmount_shouldEmitValidationError() = runTest {
+    fun save_withInvalidAmount_shouldExposeValidationErrorInUiState() = runTest {
         val viewModel = createViewModel()
         advanceUntilIdle()
         viewModel.updateAmountInput("0")
 
-        val event = CompletableDeferred<AddEditTransactionEvent>()
-        backgroundScope.launch { event.complete(viewModel.events.first()) }
-
         viewModel.save()
         advanceUntilIdle()
 
-        assertTrue((event.await() as AddEditTransactionEvent.Message).value.contains("金额"))
+        assertEquals("金额必须大于 0", viewModel.uiState.value.amountError)
     }
 
     @Test
@@ -219,8 +218,14 @@ class AddEditTransactionViewModelTest {
         val deleted = mutableListOf<Long>()
 
         override fun observeRecentTransactions(limit: Int): Flow<List<TransactionItem>> = flowOf(emptyList())
-        override fun observeTransactions(startMillis: Long?, endMillis: Long?, keyword: String, categoryId: Long?): Flow<List<TransactionItem>> = flowOf(emptyList())
-        override fun observeAvailableMonths(): Flow<List<String>> = flowOf(emptyList())
+        override fun observeTransactions(
+            startMillis: Long?,
+            endMillis: Long?,
+            keyword: String,
+            categoryId: Long?,
+            deletedOnly: Boolean
+        ): Flow<List<TransactionItem>> = flowOf(emptyList())
+        override fun observeAvailableMonths(deletedOnly: Boolean): Flow<List<String>> = flowOf(emptyList())
         override fun observeSummary(startMillis: Long?, endMillis: Long?): Flow<TransactionSummary> = flowOf(TransactionSummary())
         override fun observeExpenseCategoryTotals(startMillis: Long?, endMillis: Long?): Flow<List<CategoryTotal>> = flowOf(emptyList())
         override fun observeMonthlyTotals(startMillis: Long, limit: Int): Flow<List<MonthlyTotal>> = flowOf(emptyList())
@@ -228,6 +233,10 @@ class AddEditTransactionViewModelTest {
         override suspend fun insertOrUpdate(item: TransactionItem) { saved.add(item) }
         override suspend fun delete(id: Long) { deleted += id }
         override suspend fun delete(ids: List<Long>) = Unit
+        override suspend fun restore(ids: List<Long>) = Unit
+        override suspend fun hardDelete(ids: List<Long>) = Unit
+        override suspend fun updateCategory(ids: List<Long>, categoryId: Long) = Unit
+        override suspend fun updateDate(ids: List<Long>, dateMillis: Long) = Unit
         override suspend fun exportRows(): List<TransactionItem> = emptyList()
         override suspend fun getTransactionHistoryByNote(normalizedNote: String): List<TransactionItem> = emptyList()
         override suspend fun migrateCategory(sourceCategoryId: Long, targetCategoryId: Long) = Unit
@@ -245,6 +254,7 @@ class AddEditTransactionViewModelTest {
         private val categories: List<CategoryItem>
     ) : CategoryRepository {
         override fun observeActiveCategories(): Flow<List<CategoryItem>> = MutableStateFlow(categories)
+        override fun observeAllCategories(): Flow<List<CategoryItem>> = MutableStateFlow(categories)
         override suspend fun getByType(type: CategoryType): List<CategoryItem> = categories.filter { it.type == type }
         override suspend fun getById(id: Long): CategoryItem? = categories.firstOrNull { it.id == id }
         override suspend fun isNameAvailable(name: String, excludeId: Long): Boolean = true

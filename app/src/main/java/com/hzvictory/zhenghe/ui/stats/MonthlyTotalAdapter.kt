@@ -11,7 +11,8 @@ import com.hzvictory.zhenghe.utils.CurrencyUtils
 import com.hzvictory.zhenghe.utils.DateUtils
 
 class MonthlyTotalAdapter(
-    private val currencySymbol: () -> String
+    private val currencySymbol: () -> String,
+    private val onClick: (MonthlyTotal) -> Unit
 ) : ListAdapter<MonthlyTotal, MonthlyTotalAdapter.ViewHolder>(DiffCallback) {
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ViewHolder {
         return ViewHolder(ItemMonthlyTotalBinding.inflate(LayoutInflater.from(parent.context), parent, false))
@@ -26,6 +27,7 @@ class MonthlyTotalAdapter(
             binding.textPeriod.text = DateUtils.formatYearMonthLabel(item.period)
             binding.textIncome.text = "收入 ${CurrencyUtils.format(item.incomeInCent, currencySymbol())}"
             binding.textExpense.text = "支出 ${CurrencyUtils.format(item.expenseInCent, currencySymbol())}"
+            binding.root.setOnClickListener { onClick(item) }
         }
     }
 

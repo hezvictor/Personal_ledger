@@ -19,7 +19,20 @@
     <fragment
         android:id="@+id/dataManagementFragment"
         android:name="com.hzvictory.zhenghe.ui.data.DataManagementFragment"
-        android:label="@string/nav_data" />
+        android:label="@string/nav_data">
+        <argument
+            android:name="selectedMonth"
+            app:argType="string"
+            android:defaultValue="@null" />
+        <argument
+            android:name="selectedCategoryId"
+            app:argType="long"
+            android:defaultValue="-1L" />
+        <argument
+            android:name="selectedType"
+            app:argType="string"
+            android:defaultValue="ALL" />
+    </fragment>
 
     <fragment
         android:id="@+id/statsFragment"

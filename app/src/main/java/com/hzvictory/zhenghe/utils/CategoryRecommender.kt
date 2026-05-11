@@ -4,8 +4,6 @@ import com.hzvictory.zhenghe.data.repository.CategoryRepository
 import com.hzvictory.zhenghe.data.repository.FeedbackRepository
 import com.hzvictory.zhenghe.domain.model.CategorySuggestion
 import com.hzvictory.zhenghe.domain.model.CategoryType
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 
 class CategoryRecommender(
     private val categoryRepository: CategoryRepository,
@@ -37,13 +35,13 @@ class CategoryRecommender(
         "奖金" to "奖金"
     )
 
-    suspend fun recommend(note: String, type: CategoryType): List<CategorySuggestion> = withContext(Dispatchers.Default) {
+    suspend fun recommend(note: String, type: CategoryType): List<CategorySuggestion> {
         val normalized = normalize(note)
-        if (normalized.isBlank()) return@withContext emptyList()
+        if (normalized.isBlank()) return emptyList()
 
         val categories = categoryRepository.getByType(type)
         val feedbackScores = feedbackRepository.getFeedbackCounts(normalized)
-        categories
+        return categories
             .map { category ->
                 var score = 0
                 keywordMap.forEach { (keyword, targetName) ->

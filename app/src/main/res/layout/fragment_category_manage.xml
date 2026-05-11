@@ -25,6 +25,13 @@
             android:text="@string/category_help_text"
             android:textColor="@color/text_secondary" />
 
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="@string/category_delete_help_text"
+            android:textColor="@color/text_secondary" />
+
         <com.google.android.material.button.MaterialButton
             android:id="@+id/button_add_category"
             android:layout_width="match_parent"

@@ -25,6 +25,7 @@ data class LedgerHomeUiState(
     val monthExpense: Long = 0L,
     val monthIncome: Long = 0L,
     val budgetProgress: BudgetProgress = BudgetProgress(),
+    val hasBudget: Boolean = false,
     val transactions: List<TransactionItem> = emptyList(),
     val rangeFilter: DateRangeFilter = DateRangeFilter.MONTH,
     val rangeDescription: String = DateUtils.buildRangeDescription(DateRangeFilter.MONTH)
@@ -70,6 +71,7 @@ class LedgerHomeViewModel(
             monthExpense = staticData.monthExpense,
             monthIncome = staticData.monthIncome,
             budgetProgress = BudgetProgress(staticData.totalBudget, staticData.monthExpense),
+            hasBudget = staticData.totalBudget > 0L,
             transactions = transactions.take(15),
             rangeFilter = filter,
             rangeDescription = DateUtils.buildRangeDescription(filter)

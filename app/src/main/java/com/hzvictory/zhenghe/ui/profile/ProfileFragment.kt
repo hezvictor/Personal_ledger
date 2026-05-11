@@ -4,6 +4,7 @@ import android.os.Bundle
 import android.view.View
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AlertDialog
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.viewModels
 import androidx.lifecycle.Lifecycle
@@ -86,7 +87,15 @@ class ProfileFragment : Fragment(R.layout.fragment_profile) {
 
         binding.buttonExportCsv.setOnClickListener { exportCsvLauncher.launch("transactions.csv") }
         binding.buttonBackupDb.setOnClickListener { backupLauncher.launch("finance_assistant_backup.zip") }
-        binding.buttonRestoreDb.setOnClickListener { restoreLauncher.launch(arrayOf("application/zip", "application/octet-stream")) }
+        binding.buttonRestoreDb.setOnClickListener {
+            AlertDialog.Builder(requireContext())
+                .setMessage(getString(R.string.restore_database_confirm))
+                .setPositiveButton(R.string.confirm) { _, _ ->
+                    restoreLauncher.launch(arrayOf("application/zip", "application/octet-stream"))
+                }
+                .setNegativeButton(R.string.cancel, null)
+                .show()
+        }
         binding.buttonBudget.setOnClickListener { findNavController().navigate(R.id.action_profile_to_budget) }
         binding.buttonCategory.setOnClickListener { findNavController().navigate(R.id.action_profile_to_category) }
         binding.buttonSettings.setOnClickListener { findNavController().navigate(R.id.action_profile_to_settings) }

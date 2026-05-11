@@ -65,8 +65,14 @@ class LedgerHomeViewModelTest {
         )
 
         override fun observeRecentTransactions(limit: Int): Flow<List<TransactionItem>> = flowOf(transactions.take(limit))
-        override fun observeTransactions(startMillis: Long?, endMillis: Long?, keyword: String, categoryId: Long?): Flow<List<TransactionItem>> = flowOf(transactions)
-        override fun observeAvailableMonths(): Flow<List<String>> = flowOf(listOf("2026-05", "2026-04"))
+        override fun observeTransactions(
+            startMillis: Long?,
+            endMillis: Long?,
+            keyword: String,
+            categoryId: Long?,
+            deletedOnly: Boolean
+        ): Flow<List<TransactionItem>> = flowOf(transactions)
+        override fun observeAvailableMonths(deletedOnly: Boolean): Flow<List<String>> = flowOf(listOf("2026-05", "2026-04"))
         override fun observeSummary(startMillis: Long?, endMillis: Long?): Flow<TransactionSummary> {
             return if (startMillis == DateUtils.startOfToday()) {
                 flowOf(TransactionSummary(incomeInCent = 0L, expenseInCent = 2_000L))
@@ -81,6 +87,10 @@ class LedgerHomeViewModelTest {
         override suspend fun insertOrUpdate(item: TransactionItem) = Unit
         override suspend fun delete(id: Long) = Unit
         override suspend fun delete(ids: List<Long>) = Unit
+        override suspend fun restore(ids: List<Long>) = Unit
+        override suspend fun hardDelete(ids: List<Long>) = Unit
+        override suspend fun updateCategory(ids: List<Long>, categoryId: Long) = Unit
+        override suspend fun updateDate(ids: List<Long>, dateMillis: Long) = Unit
         override suspend fun exportRows(): List<TransactionItem> = transactions
         override suspend fun getTransactionHistoryByNote(normalizedNote: String): List<TransactionItem> = emptyList()
         override suspend fun migrateCategory(sourceCategoryId: Long, targetCategoryId: Long) = Unit

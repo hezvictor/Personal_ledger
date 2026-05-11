@@ -23,19 +23,32 @@ interface TransactionDao {
     @Query("DELETE FROM transactions WHERE id IN (:ids)")
     suspend fun deleteByIds(ids: List<Long>)
 
+    @Query("UPDATE transactions SET deletedAt = :deletedAt, updatedAt = :updatedAt WHERE id IN (:ids)")
+    suspend fun softDeleteByIds(ids: List<Long>, deletedAt: Long, updatedAt: Long)
+
+    @Query("UPDATE transactions SET deletedAt = NULL, updatedAt = :updatedAt WHERE id IN (:ids)")
+    suspend fun restoreByIds(ids: List<Long>, updatedAt: Long)
+
+    @Query("UPDATE transactions SET categoryId = :categoryId, updatedAt = :updatedAt WHERE id IN (:ids)")
+    suspend fun updateCategoryByIds(ids: List<Long>, categoryId: Long, updatedAt: Long)
+
+    @Query("UPDATE transactions SET dateMillis = :dateMillis, updatedAt = :updatedAt WHERE id IN (:ids)")
+    suspend fun updateDateByIds(ids: List<Long>, dateMillis: Long, updatedAt: Long)
+
     @Query("SELECT * FROM transactions WHERE id = :id LIMIT 1")
     suspend fun getById(id: Long): TransactionEntity?
 
     @Query(
         """
         SELECT t.id, t.type, t.amountInCent, t.categoryId, COALESCE(c.name, '未分类') AS categoryName,
-               t.dateMillis, t.note
+               t.dateMillis, t.note, t.deletedAt
         FROM transactions t
         LEFT JOIN categories c ON t.categoryId = c.id
         WHERE (:startMillis IS NULL OR t.dateMillis >= :startMillis)
           AND (:endMillis IS NULL OR t.dateMillis <= :endMillis)
           AND (:keyword = '' OR t.note LIKE '%' || :keyword || '%')
           AND (:categoryId IS NULL OR t.categoryId = :categoryId)
+          AND ((:deletedOnly = 1 AND t.deletedAt IS NOT NULL) OR (:deletedOnly = 0 AND t.deletedAt IS NULL))
         ORDER BY t.dateMillis DESC, t.id DESC
         """
     )
@@ -43,15 +56,17 @@ interface TransactionDao {
         startMillis: Long?,
         endMillis: Long?,
         keyword: String,
-        categoryId: Long?
+        categoryId: Long?,
+        deletedOnly: Boolean
     ): Flow<List<TransactionRow>>
 
     @Query(
         """
         SELECT t.id, t.type, t.amountInCent, t.categoryId, COALESCE(c.name, '未分类') AS categoryName,
-               t.dateMillis, t.note
+               t.dateMillis, t.note, t.deletedAt
         FROM transactions t
         LEFT JOIN categories c ON t.categoryId = c.id
+        WHERE t.deletedAt IS NULL
         ORDER BY t.dateMillis DESC, t.id DESC
         LIMIT :limit
         """
@@ -62,11 +77,12 @@ interface TransactionDao {
         """
         SELECT strftime('%Y-%m', dateMillis / 1000, 'unixepoch', 'localtime') AS period
         FROM transactions
+        WHERE ((:deletedOnly = 1 AND deletedAt IS NOT NULL) OR (:deletedOnly = 0 AND deletedAt IS NULL))
         GROUP BY period
         ORDER BY period DESC
         """
     )
-    fun observeAvailableMonths(): Flow<List<String>>
+    fun observeAvailableMonths(deletedOnly: Boolean): Flow<List<String>>
 
     @Query(
         """
@@ -76,6 +92,7 @@ interface TransactionDao {
         FROM transactions
         WHERE (:startMillis IS NULL OR dateMillis >= :startMillis)
           AND (:endMillis IS NULL OR dateMillis <= :endMillis)
+          AND deletedAt IS NULL
         """
     )
     fun observeSummary(startMillis: Long?, endMillis: Long?): Flow<SummaryRow>
@@ -88,6 +105,7 @@ interface TransactionDao {
         WHERE t.type = 'EXPENSE'
           AND (:startMillis IS NULL OR t.dateMillis >= :startMillis)
           AND (:endMillis IS NULL OR t.dateMillis <= :endMillis)
+          AND t.deletedAt IS NULL
         GROUP BY t.categoryId
         ORDER BY totalInCent DESC
         """
@@ -101,6 +119,7 @@ interface TransactionDao {
                SUM(CASE WHEN type = 'EXPENSE' THEN amountInCent ELSE 0 END) AS expenseInCent
         FROM transactions
         WHERE dateMillis >= :startMillis
+          AND deletedAt IS NULL
         GROUP BY period
         ORDER BY period DESC
         LIMIT :limit
@@ -112,6 +131,7 @@ interface TransactionDao {
         """
         SELECT * FROM transactions
         WHERE LOWER(TRIM(note)) = :normalizedNote
+          AND deletedAt IS NULL
         ORDER BY updatedAt DESC
         LIMIT 20
         """
@@ -127,9 +147,10 @@ interface TransactionDao {
     @Query(
         """
         SELECT t.id, t.type, t.amountInCent, t.categoryId, COALESCE(c.name, '未分类') AS categoryName,
-               t.dateMillis, t.note
+               t.dateMillis, t.note, t.deletedAt
         FROM transactions t
         LEFT JOIN categories c ON t.categoryId = c.id
+        WHERE t.deletedAt IS NULL
         ORDER BY t.dateMillis DESC, t.id DESC
         """
     )
@@ -143,6 +164,7 @@ interface TransactionDao {
           AND categoryId = :categoryId
           AND dateMillis >= :startMillis
           AND dateMillis <= :endMillis
+          AND deletedAt IS NULL
         ORDER BY dateMillis DESC
         """
     )
@@ -156,6 +178,7 @@ interface TransactionDao {
           AND dateMillis >= :startMillis
           AND dateMillis <= :endMillis
           AND (:categoryId IS NULL OR categoryId = :categoryId)
+          AND deletedAt IS NULL
         """
     )
     suspend fun getExpenseSum(startMillis: Long, endMillis: Long, categoryId: Long?): Long

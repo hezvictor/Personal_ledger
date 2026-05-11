@@ -35,10 +35,10 @@ class StatsViewModelTest {
         val previousStart = DateUtils.startOfMonth(previousMonth)
         val repository = FakeTransactionRepository(
             transactions = listOf(
-                TransactionItem(1L, TransactionType.EXPENSE, 2_000L, 1L, "餐饮", currentStart + 1_000L, "午饭"),
-                TransactionItem(2L, TransactionType.EXPENSE, 3_000L, 2L, "交通", currentStart + 24L * 60 * 60 * 1000 + 2_000L, "打车"),
-                TransactionItem(3L, TransactionType.INCOME, 8_000L, 3L, "工资", currentStart + 24L * 60 * 60 * 1000 + 3_000L, "工资"),
-                TransactionItem(4L, TransactionType.EXPENSE, 1_500L, 1L, "餐饮", previousStart + 1_000L, "早餐")
+                TransactionItem(1L, TransactionType.EXPENSE, 2_000L, 1L, "Food", currentStart + 1_000L, "Lunch"),
+                TransactionItem(2L, TransactionType.EXPENSE, 3_000L, 2L, "Transport", currentStart + 24L * 60 * 60 * 1000 + 2_000L, "Taxi"),
+                TransactionItem(3L, TransactionType.INCOME, 8_000L, 3L, "Salary", currentStart + 24L * 60 * 60 * 1000 + 3_000L, "Salary"),
+                TransactionItem(4L, TransactionType.EXPENSE, 1_500L, 1L, "Food", previousStart + 1_000L, "Breakfast")
             ),
             monthlyTotals = listOf(
                 MonthlyTotal(previousMonth, incomeInCent = 0L, expenseInCent = 1_500L),
@@ -56,7 +56,7 @@ class StatsViewModelTest {
         assertEquals(5_000L, state.monthExpense)
         assertEquals(3_000L, state.balanceInCent)
         assertEquals(3, state.transactionCount)
-        assertEquals("交通", state.topExpenseCategory)
+        assertEquals("Transport", state.topExpenseCategory)
         assertEquals(2, state.dailyTrends.size)
         assertTrue(state.availableMonths.contains(currentMonth))
     }
@@ -67,8 +67,8 @@ class StatsViewModelTest {
         val previousMonth = DateUtils.previousYearMonth(currentMonth)
         val repository = FakeTransactionRepository(
             transactions = listOf(
-                TransactionItem(1L, TransactionType.EXPENSE, 2_000L, 1L, "餐饮", DateUtils.startOfMonth(previousMonth) + 1_000L, "午饭"),
-                TransactionItem(2L, TransactionType.INCOME, 10_000L, 3L, "工资", DateUtils.startOfMonth(currentMonth) + 1_000L, "工资")
+                TransactionItem(1L, TransactionType.EXPENSE, 2_000L, 1L, "Food", DateUtils.startOfMonth(previousMonth) + 1_000L, "Lunch"),
+                TransactionItem(2L, TransactionType.INCOME, 10_000L, 3L, "Salary", DateUtils.startOfMonth(currentMonth) + 1_000L, "Salary")
             ),
             monthlyTotals = listOf(
                 MonthlyTotal(previousMonth, incomeInCent = 0L, expenseInCent = 2_000L),
@@ -88,7 +88,7 @@ class StatsViewModelTest {
         assertEquals(0L, state.monthIncome)
         assertEquals(2_000L, state.monthExpense)
         assertEquals(-2_000L, state.balanceInCent)
-        assertEquals("餐饮", state.topExpenseCategory)
+        assertEquals("Food", state.topExpenseCategory)
     }
 
     private class FakeTransactionRepository(
@@ -101,7 +101,8 @@ class StatsViewModelTest {
             startMillis: Long?,
             endMillis: Long?,
             keyword: String,
-            categoryId: Long?
+            categoryId: Long?,
+            deletedOnly: Boolean
         ): Flow<List<TransactionItem>> {
             return flowOf(
                 transactions.filter { item ->
@@ -109,13 +110,18 @@ class StatsViewModelTest {
                     val matchesEnd = endMillis == null || item.dateMillis <= endMillis
                     val matchesKeyword = keyword.isBlank() || item.note.contains(keyword)
                     val matchesCategory = categoryId == null || item.categoryId == categoryId
-                    matchesStart && matchesEnd && matchesKeyword && matchesCategory
+                    val matchesDeleted = if (deletedOnly) item.deletedAt != null else item.deletedAt == null
+                    matchesStart && matchesEnd && matchesKeyword && matchesCategory && matchesDeleted
                 }
             )
         }
 
-        override fun observeAvailableMonths(): Flow<List<String>> = flowOf(
-            transactions.map { DateUtils.formatMonth(it.dateMillis) }.distinct().sortedDescending()
+        override fun observeAvailableMonths(deletedOnly: Boolean): Flow<List<String>> = flowOf(
+            transactions
+                .filter { if (deletedOnly) it.deletedAt != null else it.deletedAt == null }
+                .map { DateUtils.formatMonth(it.dateMillis) }
+                .distinct()
+                .sortedDescending()
         )
 
         override fun observeSummary(startMillis: Long?, endMillis: Long?): Flow<TransactionSummary> = flowOf(TransactionSummary())
@@ -125,6 +131,10 @@ class StatsViewModelTest {
         override suspend fun insertOrUpdate(item: TransactionItem) = Unit
         override suspend fun delete(id: Long) = Unit
         override suspend fun delete(ids: List<Long>) = Unit
+        override suspend fun restore(ids: List<Long>) = Unit
+        override suspend fun hardDelete(ids: List<Long>) = Unit
+        override suspend fun updateCategory(ids: List<Long>, categoryId: Long) = Unit
+        override suspend fun updateDate(ids: List<Long>, dateMillis: Long) = Unit
         override suspend fun exportRows(): List<TransactionItem> = transactions
         override suspend fun getTransactionHistoryByNote(normalizedNote: String): List<TransactionItem> = emptyList()
         override suspend fun migrateCategory(sourceCategoryId: Long, targetCategoryId: Long) = Unit
@@ -133,7 +143,7 @@ class StatsViewModelTest {
     }
 
     private class FakeSettingsRepository : SettingsRepository {
-        override fun observeSettings(): Flow<AppSettings> = MutableStateFlow(AppSettings(currencySymbol = "¥"))
+        override fun observeSettings(): Flow<AppSettings> = MutableStateFlow(AppSettings(currencySymbol = "$"))
         override suspend fun update(settings: AppSettings) = Unit
     }
 }

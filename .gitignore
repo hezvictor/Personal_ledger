@@ -12,6 +12,13 @@ captures/
 
 # Android local machine config
 local.properties
+local.properties.*
+*.local.properties
+secrets.properties
+secrets.local.properties
+.env
+.env.*
+!.env.example
 
 # Native build outputs
 .externalNativeBuild/

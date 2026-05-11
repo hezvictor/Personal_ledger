@@ -26,5 +26,6 @@ data class TransactionEntity(
     val dateMillis: Long,
     val note: String,
     val createdAt: Long,
-    val updatedAt: Long
+    val updatedAt: Long,
+    val deletedAt: Long? = null
 )

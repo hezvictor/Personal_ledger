@@ -10,7 +10,8 @@ import com.hzvictory.zhenghe.domain.model.CategoryTotal
 import com.hzvictory.zhenghe.utils.CurrencyUtils
 
 class CategoryTotalAdapter(
-    private val currencySymbol: () -> String
+    private val currencySymbol: () -> String,
+    private val onClick: (CategoryTotal) -> Unit
 ) : ListAdapter<CategoryTotal, CategoryTotalAdapter.ViewHolder>(DiffCallback) {
     private var maxValue: Long = 1L
 
@@ -32,6 +33,7 @@ class CategoryTotalAdapter(
             binding.textName.text = item.categoryName
             binding.textAmount.text = CurrencyUtils.format(item.totalInCent, currencySymbol())
             binding.progressRatio.progress = ((item.totalInCent.toFloat() / maxValue.toFloat()) * 100).toInt().coerceIn(0, 100)
+            binding.root.setOnClickListener { onClick(item) }
         }
     }
 
