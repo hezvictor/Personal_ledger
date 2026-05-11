@@ -1,11 +1,16 @@
 package com.hzvictory.zhenghe.ui.edit
 
+import android.Manifest
 import android.app.DatePickerDialog
 import android.os.Bundle
 import android.view.View
 import android.widget.ArrayAdapter
+import android.widget.EditText
 import android.widget.Toast
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
+import androidx.core.content.ContextCompat
+import androidx.core.content.PermissionChecker
 import androidx.core.view.isVisible
 import androidx.core.widget.doAfterTextChanged
 import androidx.fragment.app.Fragment
@@ -22,12 +27,25 @@ import com.hzvictory.zhenghe.ui.common.navigateUpInApp
 import com.hzvictory.zhenghe.ui.common.setupDetailToolbar
 import com.hzvictory.zhenghe.utils.DateUtils
 import kotlinx.coroutines.launch
+import java.io.File
 import java.util.Calendar
 
 class AddEditTransactionFragment : Fragment(R.layout.fragment_add_edit_transaction) {
     private var _binding: FragmentAddEditTransactionBinding? = null
     private val binding get() = _binding!!
     private var categoryMap: Map<String, Long> = emptyMap()
+    private val audioRecorder = SimpleAudioRecorder()
+    private var currentRecordingFile: File? = null
+
+    private val audioPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            startVoiceRecording()
+        } else {
+            Toast.makeText(requireContext(), R.string.ai_record_permission_denied, Toast.LENGTH_SHORT).show()
+        }
+    }
 
     private val viewModel: AddEditTransactionViewModel by viewModels {
         AddEditTransactionViewModel.factory(
@@ -37,7 +55,9 @@ class AddEditTransactionFragment : Fragment(R.layout.fragment_add_edit_transacti
             feedbackRepository = appContainer.feedbackRepository,
             settingsRepository = appContainer.settingsRepository,
             budgetAlertService = appContainer.budgetAlertService,
-            recommender = appContainer.categoryRecommender
+            recommender = appContainer.categoryRecommender,
+            parseLedgerTextUseCase = appContainer.parseLedgerTextUseCase,
+            parseLedgerAudioUseCase = appContainer.parseLedgerAudioUseCase
         )
     }
 
@@ -49,8 +69,12 @@ class AddEditTransactionFragment : Fragment(R.layout.fragment_add_edit_transacti
         binding.toggleType.check(R.id.button_expense)
         binding.buttonExpense.setOnClickListener { viewModel.changeType(TransactionType.EXPENSE) }
         binding.buttonIncome.setOnClickListener { viewModel.changeType(TransactionType.INCOME) }
+        binding.buttonAiParse.setOnClickListener { showAiParseDialog() }
+        binding.buttonVoiceRecord.setOnClickListener { toggleVoiceRecording() }
         binding.editAmount.doAfterTextChanged { viewModel.updateAmountInput(it?.toString().orEmpty()) }
         binding.editNote.doAfterTextChanged { viewModel.updateNote(it?.toString().orEmpty()) }
+        binding.editMerchant.doAfterTextChanged { viewModel.updateMerchantName(it?.toString().orEmpty()) }
+        binding.editPaymentMethod.doAfterTextChanged { viewModel.updatePaymentMethod(it?.toString().orEmpty()) }
         binding.autoCategory.setOnItemClickListener { parent, _, position, _ ->
             val name = parent.getItemAtPosition(position) as String
             viewModel.selectCategory(categoryMap[name] ?: return@setOnItemClickListener)
@@ -90,6 +114,14 @@ class AddEditTransactionFragment : Fragment(R.layout.fragment_add_edit_transacti
                             binding.editNote.setText(state.note)
                             binding.editNote.setSelection(binding.editNote.text?.length ?: 0)
                         }
+                        if (binding.editMerchant.text?.toString() != state.merchantName) {
+                            binding.editMerchant.setText(state.merchantName)
+                            binding.editMerchant.setSelection(binding.editMerchant.text?.length ?: 0)
+                        }
+                        if (binding.editPaymentMethod.text?.toString() != state.paymentMethod) {
+                            binding.editPaymentMethod.setText(state.paymentMethod)
+                            binding.editPaymentMethod.setSelection(binding.editPaymentMethod.text?.length ?: 0)
+                        }
 
                         categoryMap = state.categories.associate { it.name to it.id }
                         binding.autoCategory.setAdapter(
@@ -99,11 +131,16 @@ class AddEditTransactionFragment : Fragment(R.layout.fragment_add_edit_transacti
                             if (binding.autoCategory.text?.toString() != it.name) {
                                 binding.autoCategory.setText(it.name, false)
                             }
+                        } ?: run {
+                            if (state.selectedCategoryId == null && binding.autoCategory.text?.isNotEmpty() == true) {
+                                binding.autoCategory.setText("", false)
+                            }
                         }
 
                         binding.textCategoryRecommendation.isVisible = !state.recommendationMessage.isNullOrBlank()
                         binding.textCategoryRecommendation.text = state.recommendationMessage.orEmpty()
                         renderRecommendationChips(state)
+                        renderAiState(state)
                     }
                 }
                 launch {
@@ -131,6 +168,55 @@ class AddEditTransactionFragment : Fragment(R.layout.fragment_add_edit_transacti
                 }
             }
         }
+    }
+
+    private fun showAiParseDialog() {
+        val input = EditText(requireContext()).apply {
+            hint = getString(R.string.ai_parse_hint)
+            setText(binding.editNote.text?.toString().orEmpty())
+        }
+        AlertDialog.Builder(requireContext())
+            .setTitle(R.string.ai_parse_action)
+            .setView(input)
+            .setPositiveButton(R.string.confirm) { _, _ ->
+                viewModel.parseLedgerText(input.text?.toString().orEmpty())
+            }
+            .setNegativeButton(R.string.cancel, null)
+            .show()
+    }
+
+    private fun toggleVoiceRecording() {
+        val status = viewModel.uiState.value.aiStatus
+        if (status == AddEditAiStatus.RECORDING) {
+            stopVoiceRecording()
+            return
+        }
+        val permissionState = ContextCompat.checkSelfPermission(requireContext(), Manifest.permission.RECORD_AUDIO)
+        if (permissionState == PermissionChecker.PERMISSION_GRANTED) {
+            startVoiceRecording()
+        } else {
+            audioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+        }
+    }
+
+    private fun startVoiceRecording() {
+        runCatching {
+            currentRecordingFile = audioRecorder.start(requireContext())
+            viewModel.markRecordingStarted()
+        }.onFailure {
+            Toast.makeText(requireContext(), R.string.ai_record_start_failed, Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun stopVoiceRecording() {
+        val file = runCatching { audioRecorder.stop() }.getOrNull() ?: currentRecordingFile
+        currentRecordingFile = null
+        if (file == null) {
+            viewModel.cancelRecording()
+            Toast.makeText(requireContext(), R.string.ai_record_stop_failed, Toast.LENGTH_SHORT).show()
+            return
+        }
+        viewModel.parseLedgerAudio(file)
     }
 
     private fun showDatePicker() {
@@ -171,6 +257,23 @@ class AddEditTransactionFragment : Fragment(R.layout.fragment_add_edit_transacti
         }
     }
 
+    private fun renderAiState(state: AddEditTransactionUiState) {
+        val visible = state.aiStatus != AddEditAiStatus.IDLE || state.sourceText.isNotBlank()
+        binding.cardAiStatus.isVisible = visible
+        binding.textAiStatus.text = state.aiStatusMessage.orEmpty()
+        binding.textAiSource.isVisible = state.sourceText.isNotBlank()
+        binding.textAiSource.text = if (state.sourceText.isBlank()) {
+            ""
+        } else {
+            getString(R.string.ai_source_template, state.sourceText)
+        }
+        binding.buttonVoiceRecord.text = if (state.aiStatus == AddEditAiStatus.RECORDING) {
+            getString(R.string.ai_voice_stop_action)
+        } else {
+            getString(R.string.ai_voice_action)
+        }
+    }
+
     private fun showBudgetAlertConfirm(messages: List<String>) {
         AlertDialog.Builder(requireContext())
             .setTitle(R.string.budget_alert_title)
@@ -190,6 +293,7 @@ class AddEditTransactionFragment : Fragment(R.layout.fragment_add_edit_transacti
 
     override fun onDestroyView() {
         super.onDestroyView()
+        audioRecorder.release()
         _binding = null
     }
 }

@@ -38,11 +38,11 @@ enum class DataSortMode {
 }
 
 data class DataManagementUiState(
-    val currencySymbol: String = "$",
+    val currencySymbol: String = "¥",
     val transactions: List<TransactionItem> = emptyList(),
     val categories: List<CategoryItem> = emptyList(),
     val keyword: String = "",
-    val rangeDescription: String = "Showing all records",
+    val rangeDescription: String = "显示全部数据",
     val availableMonths: List<String> = emptyList(),
     val selectedMonth: String? = null,
     val selectedCategoryId: Long? = null,

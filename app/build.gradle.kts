@@ -40,6 +40,21 @@ android {
 
         buildConfigField("String", "AI_BASE_URL", localProperty("AI_BASE_URL").asBuildConfigValue())
         buildConfigField("String", "AI_MODEL", localProperty("AI_MODEL").asBuildConfigValue())
+        buildConfigField(
+            "String",
+            "AI_PARSE_MODEL",
+            localProperty("AI_PARSE_MODEL", localProperty("AI_MODEL", "qwen-plus")).asBuildConfigValue()
+        )
+        buildConfigField(
+            "String",
+            "AI_ASR_MODEL",
+            localProperty("AI_ASR_MODEL", "qwen3-asr-flash").asBuildConfigValue()
+        )
+        buildConfigField(
+            "String",
+            "AI_INSIGHT_MODEL",
+            localProperty("AI_INSIGHT_MODEL", localProperty("AI_MODEL", "qwen-plus")).asBuildConfigValue()
+        )
         buildConfigField("String", "DASHSCOPE_API_KEY", localProperty("DASHSCOPE_API_KEY").asBuildConfigValue())
         buildConfigField("String", "DASHSCOPE_BASE_URL", localProperty("DASHSCOPE_BASE_URL").asBuildConfigValue())
     }

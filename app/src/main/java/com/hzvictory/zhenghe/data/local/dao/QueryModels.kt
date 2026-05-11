@@ -10,7 +10,11 @@ data class TransactionRow(
     val categoryName: String,
     val dateMillis: Long,
     val note: String,
-    val deletedAt: Long?
+    val deletedAt: Long?,
+    val merchantName: String,
+    val paymentMethod: String,
+    val sourceText: String,
+    val aiGenerated: Boolean
 )
 
 data class SummaryRow(

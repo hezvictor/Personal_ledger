@@ -27,5 +27,9 @@ data class TransactionEntity(
     val note: String,
     val createdAt: Long,
     val updatedAt: Long,
-    val deletedAt: Long? = null
+    val deletedAt: Long? = null,
+    val merchantName: String = "",
+    val paymentMethod: String = "",
+    val sourceText: String = "",
+    val aiGenerated: Boolean = false
 )

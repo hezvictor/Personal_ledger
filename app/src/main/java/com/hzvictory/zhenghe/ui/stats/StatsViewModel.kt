@@ -3,20 +3,29 @@ package com.hzvictory.zhenghe.ui.stats
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.hzvictory.zhenghe.ai.model.AiResultState
+import com.hzvictory.zhenghe.ai.model.MonthlyInsightPayload
+import com.hzvictory.zhenghe.ai.usecase.BuildMonthlyInsightUseCase
+import com.hzvictory.zhenghe.ai.usecase.MonthlyInsightPayloadBuilder
+import com.hzvictory.zhenghe.data.repository.BudgetRepository
+import com.hzvictory.zhenghe.data.repository.MonthlyInsightCacheRepository
 import com.hzvictory.zhenghe.data.repository.SettingsRepository
 import com.hzvictory.zhenghe.data.repository.TransactionRepository
-import com.hzvictory.zhenghe.domain.model.CategoryTotal
+import com.hzvictory.zhenghe.domain.model.MonthlyInsight
 import com.hzvictory.zhenghe.domain.model.MonthlyTotal
 import com.hzvictory.zhenghe.domain.model.TransactionItem
 import com.hzvictory.zhenghe.domain.model.TransactionType
 import com.hzvictory.zhenghe.utils.DateUtils
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 
 data class DailyTrendItem(
     val label: String,
@@ -34,21 +43,35 @@ data class StatsUiState(
     val balanceInCent: Long = 0L,
     val transactionCount: Int = 0,
     val topExpenseCategory: String = "暂无",
-    val categoryTotals: List<CategoryTotal> = emptyList(),
+    val categoryTotals: List<com.hzvictory.zhenghe.domain.model.CategoryTotal> = emptyList(),
     val dailyTrends: List<DailyTrendItem> = emptyList(),
     val monthlyTotals: List<MonthlyTotal> = emptyList(),
     val pieChartEntries: List<PieChartEntry> = emptyList(),
     val barChartEntries: List<BarChartEntry> = emptyList(),
     val lineChartEntries: List<LineChartEntry> = emptyList(),
-    val empty: Boolean = true
+    val empty: Boolean = true,
+    val isAiMonthlyInsightEnabled: Boolean = true,
+    val monthlyInsightState: AiResultState<MonthlyInsight> = AiResultState.Idle
 )
+
+sealed interface StatsEvent {
+    data class Message(val value: String) : StatsEvent
+}
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class StatsViewModel(
     private val transactionRepository: TransactionRepository,
-    settingsRepository: SettingsRepository
+    private val budgetRepository: BudgetRepository,
+    private val settingsRepository: SettingsRepository,
+    private val monthlyInsightCacheRepository: MonthlyInsightCacheRepository,
+    private val buildMonthlyInsightUseCase: BuildMonthlyInsightUseCase
 ) : ViewModel() {
     private val selectedMonth = MutableStateFlow(DateUtils.currentYearMonth())
+    private val insightState = MutableStateFlow<AiResultState<MonthlyInsight>>(AiResultState.Idle)
+    private val _events = MutableSharedFlow<StatsEvent>()
+    val events = _events.asSharedFlow()
+
+    private var currentPayload: MonthlyInsightPayload? = null
 
     private val selectedMonthTransactions = selectedMonth.flatMapLatest { yearMonth ->
         transactionRepository.observeTransactions(
@@ -59,12 +82,16 @@ class StatsViewModel(
         )
     }
 
+    private val selectedMonthBudgets = selectedMonth.flatMapLatest { yearMonth ->
+        budgetRepository.observeMonthBudgets(yearMonth)
+    }
+
     private val recentMonthlyTotals = transactionRepository.observeMonthlyTotals(
         startMillis = DateUtils.sixMonthsAgoStart(),
         limit = 6
     )
 
-    val uiState: StateFlow<StatsUiState> = combine(
+    private val baseState = combine(
         settingsRepository.observeSettings(),
         transactionRepository.observeAvailableMonths(),
         selectedMonth,
@@ -82,51 +109,144 @@ class StatsViewModel(
             .filter { it.type == TransactionType.EXPENSE }
             .groupBy { it.categoryId to it.categoryName }
             .map { (key, rows) ->
-                CategoryTotal(
+                com.hzvictory.zhenghe.domain.model.CategoryTotal(
                     categoryId = key.first,
                     categoryName = key.second,
                     totalInCent = rows.sumOf { it.amountInCent }
                 )
             }
             .sortedByDescending { it.totalInCent }
-
-        StatsUiState(
-            currencySymbol = settings.currencySymbol,
-            selectedMonth = month,
+        val dailyTrends = transactions.buildDailyTrends()
+        BaseStats(
+            settings = settings,
+            month = month,
             availableMonths = availableMonths,
+            transactions = transactions,
             monthIncome = monthIncome,
             monthExpense = monthExpense,
-            balanceInCent = monthIncome - monthExpense,
-            transactionCount = transactions.size,
-            topExpenseCategory = categoryTotals.firstOrNull()?.categoryName ?: "暂无",
             categoryTotals = categoryTotals,
-            dailyTrends = transactions.buildDailyTrends(),
-            monthlyTotals = monthlyTotals,
-            pieChartEntries = categoryTotals.map { PieChartEntry(it.categoryName, it.totalInCent) }.take(5),
-            barChartEntries = monthlyTotals.map { BarChartEntry(it.period, it.expenseInCent) },
-            lineChartEntries = transactions.buildDailyTrends().map { LineChartEntry(it.label, it.expenseInCent + it.incomeInCent) },
-            empty = transactions.isEmpty()
+            dailyTrends = dailyTrends,
+            monthlyTotals = monthlyTotals
+        )
+    }
+
+    val uiState: StateFlow<StatsUiState> = combine(
+        baseState,
+        selectedMonthBudgets,
+        insightState
+    ) { base, budgets, insight ->
+        currentPayload = MonthlyInsightPayloadBuilder.build(
+            yearMonth = base.month,
+            currency = base.settings.currencySymbol,
+            incomeInCent = base.monthIncome,
+            expenseInCent = base.monthExpense,
+            balanceInCent = base.monthIncome - base.monthExpense,
+            transactionCount = base.transactions.size,
+            topExpenseCategory = base.categoryTotals.firstOrNull()?.categoryName,
+            categoryTotals = base.categoryTotals,
+            dailyTrends = base.dailyTrends,
+            monthlyTotals = base.monthlyTotals,
+            budgets = budgets
+        )
+
+        StatsUiState(
+            currencySymbol = base.settings.currencySymbol,
+            selectedMonth = base.month,
+            availableMonths = base.availableMonths,
+            monthIncome = base.monthIncome,
+            monthExpense = base.monthExpense,
+            balanceInCent = base.monthIncome - base.monthExpense,
+            transactionCount = base.transactions.size,
+            topExpenseCategory = base.categoryTotals.firstOrNull()?.categoryName ?: "暂无",
+            categoryTotals = base.categoryTotals,
+            dailyTrends = base.dailyTrends,
+            monthlyTotals = base.monthlyTotals,
+            pieChartEntries = base.categoryTotals.map { PieChartEntry(it.categoryName, it.totalInCent) }.take(5),
+            barChartEntries = base.monthlyTotals.map { BarChartEntry(it.period, it.expenseInCent) },
+            lineChartEntries = base.dailyTrends.map { LineChartEntry(it.label, it.expenseInCent + it.incomeInCent) },
+            empty = base.transactions.isEmpty(),
+            isAiMonthlyInsightEnabled = base.settings.aiMonthlyInsightEnabled,
+            monthlyInsightState = insight
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), StatsUiState())
 
+    init {
+        loadCachedInsight(selectedMonth.value)
+    }
+
     fun selectMonth(yearMonth: String) {
+        if (selectedMonth.value == yearMonth) return
         selectedMonth.value = yearMonth
+        loadCachedInsight(yearMonth)
+    }
+
+    fun generateMonthlyInsight() {
+        if (!uiState.value.isAiMonthlyInsightEnabled) {
+            viewModelScope.launch {
+                _events.emit(StatsEvent.Message("设置中已关闭 AI 月度洞察。"))
+            }
+            return
+        }
+        val payload = currentPayload ?: return
+        viewModelScope.launch {
+            insightState.value = AiResultState.Loading
+            runCatching {
+                buildMonthlyInsightUseCase(payload)
+            }.onSuccess { insight ->
+                monthlyInsightCacheRepository.save(insight)
+                insightState.value = AiResultState.Success(insight)
+            }.onFailure { error ->
+                insightState.value = AiResultState.Error(error.message ?: "生成 AI 月度洞察失败。")
+            }
+        }
+    }
+
+    private fun loadCachedInsight(yearMonth: String) {
+        viewModelScope.launch {
+            val cached = monthlyInsightCacheRepository.getLatest(yearMonth)
+            insightState.value = if (cached == null) {
+                AiResultState.Idle
+            } else {
+                AiResultState.Success(cached)
+            }
+        }
     }
 
     companion object {
         fun factory(
             transactionRepository: TransactionRepository,
-            settingsRepository: SettingsRepository
+            budgetRepository: BudgetRepository,
+            settingsRepository: SettingsRepository,
+            monthlyInsightCacheRepository: MonthlyInsightCacheRepository,
+            buildMonthlyInsightUseCase: BuildMonthlyInsightUseCase
         ): ViewModelProvider.Factory {
             return object : ViewModelProvider.Factory {
                 @Suppress("UNCHECKED_CAST")
                 override fun <T : ViewModel> create(modelClass: Class<T>): T {
-                    return StatsViewModel(transactionRepository, settingsRepository) as T
+                    return StatsViewModel(
+                        transactionRepository = transactionRepository,
+                        budgetRepository = budgetRepository,
+                        settingsRepository = settingsRepository,
+                        monthlyInsightCacheRepository = monthlyInsightCacheRepository,
+                        buildMonthlyInsightUseCase = buildMonthlyInsightUseCase
+                    ) as T
                 }
             }
         }
     }
 }
+
+private data class BaseStats(
+    val settings: com.hzvictory.zhenghe.domain.model.AppSettings,
+    val month: String,
+    val availableMonths: List<String>,
+    val transactions: List<TransactionItem>,
+    val monthIncome: Long,
+    val monthExpense: Long,
+    val categoryTotals: List<com.hzvictory.zhenghe.domain.model.CategoryTotal>,
+    val dailyTrends: List<DailyTrendItem>,
+    val monthlyTotals: List<MonthlyTotal>
+)
 
 private fun List<TransactionItem>.buildDailyTrends(): List<DailyTrendItem> {
     if (isEmpty()) return emptyList()

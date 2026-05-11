@@ -14,18 +14,7 @@ class TransactionRepositoryImpl(
 ) : TransactionRepository {
     override fun observeRecentTransactions(limit: Int): Flow<List<TransactionItem>> {
         return transactionDao.observeRecentTransactions(limit).map { rows ->
-            rows.map { row ->
-                TransactionItem(
-                    id = row.id,
-                    type = row.type,
-                    amountInCent = row.amountInCent,
-                    categoryId = row.categoryId,
-                    categoryName = row.categoryName,
-                    dateMillis = row.dateMillis,
-                    note = row.note,
-                    deletedAt = row.deletedAt
-                )
-            }
+            rows.map { row -> row.toDomain() }
         }
     }
 
@@ -37,18 +26,7 @@ class TransactionRepositoryImpl(
         deletedOnly: Boolean
     ): Flow<List<TransactionItem>> {
         return transactionDao.observeTransactions(startMillis, endMillis, keyword, categoryId, deletedOnly).map { rows ->
-            rows.map { row ->
-                TransactionItem(
-                    id = row.id,
-                    type = row.type,
-                    amountInCent = row.amountInCent,
-                    categoryId = row.categoryId,
-                    categoryName = row.categoryName,
-                    dateMillis = row.dateMillis,
-                    note = row.note,
-                    deletedAt = row.deletedAt
-                )
-            }
+            rows.map { row -> row.toDomain() }
         }
     }
 
@@ -78,22 +56,12 @@ class TransactionRepositoryImpl(
     }
 
     override suspend fun getById(id: Long): TransactionItem? {
-        return transactionDao.getById(id)?.let { entity ->
-            TransactionItem(
-                id = entity.id,
-                type = entity.type,
-                amountInCent = entity.amountInCent,
-                categoryId = entity.categoryId,
-                categoryName = "",
-                dateMillis = entity.dateMillis,
-                note = entity.note,
-                deletedAt = entity.deletedAt
-            )
-        }
+        return transactionDao.getById(id)?.toDomain()
     }
 
     override suspend fun insertOrUpdate(item: TransactionItem) {
         val now = System.currentTimeMillis()
+        val existing = if (item.id == 0L) null else transactionDao.getById(item.id)
         val entity = TransactionEntity(
             id = item.id,
             type = item.type,
@@ -101,9 +69,13 @@ class TransactionRepositoryImpl(
             categoryId = item.categoryId,
             dateMillis = item.dateMillis,
             note = item.note,
-            createdAt = if (item.id == 0L) now else (transactionDao.getById(item.id)?.createdAt ?: now),
+            createdAt = existing?.createdAt ?: now,
             updatedAt = now,
-            deletedAt = item.deletedAt
+            deletedAt = item.deletedAt,
+            merchantName = item.merchantName,
+            paymentMethod = item.paymentMethod,
+            sourceText = item.sourceText,
+            aiGenerated = item.aiGenerated
         )
         if (item.id == 0L) {
             transactionDao.insert(entity)
@@ -143,33 +115,11 @@ class TransactionRepositoryImpl(
     }
 
     override suspend fun exportRows(): List<TransactionItem> {
-        return transactionDao.getAllExportRows().map {
-            TransactionItem(
-                id = it.id,
-                type = it.type,
-                amountInCent = it.amountInCent,
-                categoryId = it.categoryId,
-                categoryName = it.categoryName,
-                dateMillis = it.dateMillis,
-                note = it.note,
-                deletedAt = it.deletedAt
-            )
-        }
+        return transactionDao.getAllExportRows().map { row -> row.toDomain() }
     }
 
     override suspend fun getTransactionHistoryByNote(normalizedNote: String): List<TransactionItem> {
-        return transactionDao.getTransactionsForNote(normalizedNote).map {
-            TransactionItem(
-                id = it.id,
-                type = it.type,
-                amountInCent = it.amountInCent,
-                categoryId = it.categoryId,
-                categoryName = "",
-                dateMillis = it.dateMillis,
-                note = it.note,
-                deletedAt = it.deletedAt
-            )
-        }
+        return transactionDao.getTransactionsForNote(normalizedNote).map { entity -> entity.toDomain() }
     }
 
     override suspend fun migrateCategory(sourceCategoryId: Long, targetCategoryId: Long) {
@@ -183,4 +133,38 @@ class TransactionRepositoryImpl(
     override suspend fun getExpenseSum(startMillis: Long, endMillis: Long, categoryId: Long?): Long {
         return transactionDao.getExpenseSum(startMillis, endMillis, categoryId)
     }
+}
+
+private fun com.hzvictory.zhenghe.data.local.dao.TransactionRow.toDomain(): TransactionItem {
+    return TransactionItem(
+        id = id,
+        type = type,
+        amountInCent = amountInCent,
+        categoryId = categoryId,
+        categoryName = categoryName,
+        dateMillis = dateMillis,
+        note = note,
+        deletedAt = deletedAt,
+        merchantName = merchantName,
+        paymentMethod = paymentMethod,
+        sourceText = sourceText,
+        aiGenerated = aiGenerated
+    )
+}
+
+private fun TransactionEntity.toDomain(): TransactionItem {
+    return TransactionItem(
+        id = id,
+        type = type,
+        amountInCent = amountInCent,
+        categoryId = categoryId,
+        categoryName = "",
+        dateMillis = dateMillis,
+        note = note,
+        deletedAt = deletedAt,
+        merchantName = merchantName,
+        paymentMethod = paymentMethod,
+        sourceText = sourceText,
+        aiGenerated = aiGenerated
+    )
 }

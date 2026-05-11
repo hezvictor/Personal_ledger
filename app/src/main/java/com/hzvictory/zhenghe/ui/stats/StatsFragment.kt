@@ -3,6 +3,7 @@ package com.hzvictory.zhenghe.ui.stats
 import android.os.Bundle
 import android.view.View
 import android.widget.ArrayAdapter
+import android.widget.Toast
 import androidx.core.content.ContextCompat
 import androidx.core.view.isVisible
 import androidx.fragment.app.Fragment
@@ -26,7 +27,13 @@ class StatsFragment : Fragment(R.layout.fragment_stats) {
     private var monthLabelMap: Map<String, String> = emptyMap()
 
     private val viewModel: StatsViewModel by viewModels {
-        StatsViewModel.factory(appContainer.transactionRepository, appContainer.settingsRepository)
+        StatsViewModel.factory(
+            transactionRepository = appContainer.transactionRepository,
+            budgetRepository = appContainer.budgetRepository,
+            settingsRepository = appContainer.settingsRepository,
+            monthlyInsightCacheRepository = appContainer.monthlyInsightCacheRepository,
+            buildMonthlyInsightUseCase = appContainer.buildMonthlyInsightUseCase
+        )
     }
 
     private val categoryAdapter by lazy {
@@ -61,21 +68,32 @@ class StatsFragment : Fragment(R.layout.fragment_stats) {
             val label = parent.getItemAtPosition(position) as String
             viewModel.selectMonth(monthLabelMap.getValue(label))
         }
+        binding.buttonGenerateAiInsight.setOnClickListener { viewModel.generateMonthlyInsight() }
 
         viewLifecycleOwner.lifecycleScope.launch {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
-                viewModel.uiState.collect { state ->
-                    currency = state.currencySymbol
-                    renderMonthSelector(state)
-                    renderOverview(state)
-                    categoryAdapter.submitList(state.categoryTotals)
-                    dailyTrendAdapter.submitList(state.dailyTrends)
-                    monthlyAdapter.submitList(state.monthlyTotals)
-                    binding.viewPieChart.submit(state.pieChartEntries)
-                    binding.viewLineChart.submit(state.lineChartEntries)
-                    binding.viewBarChart.submit(state.barChartEntries)
-                    binding.groupStatsContent.isVisible = !state.empty
-                    binding.textEmpty.isVisible = state.empty
+                launch {
+                    viewModel.uiState.collect { state ->
+                        currency = state.currencySymbol
+                        renderMonthSelector(state)
+                        renderOverview(state)
+                        categoryAdapter.submitList(state.categoryTotals)
+                        dailyTrendAdapter.submitList(state.dailyTrends)
+                        monthlyAdapter.submitList(state.monthlyTotals)
+                        binding.viewPieChart.submit(state.pieChartEntries)
+                        binding.viewLineChart.submit(state.lineChartEntries)
+                        binding.viewBarChart.submit(state.barChartEntries)
+                        binding.groupStatsContent.isVisible = !state.empty
+                        binding.textEmpty.isVisible = state.empty
+                        renderAiInsight(state)
+                    }
+                }
+                launch {
+                    viewModel.events.collect { event ->
+                        when (event) {
+                            is StatsEvent.Message -> Toast.makeText(requireContext(), event.value, Toast.LENGTH_SHORT).show()
+                        }
+                    }
                 }
             }
         }
@@ -108,6 +126,61 @@ class StatsFragment : Fragment(R.layout.fragment_stats) {
         binding.textBalanceValue.setTextColor(ContextCompat.getColor(requireContext(), balanceColor))
     }
 
+    private fun renderAiInsight(state: StatsUiState) {
+        binding.buttonGenerateAiInsight.isEnabled = state.isAiMonthlyInsightEnabled
+        when (val insightState = state.monthlyInsightState) {
+            com.hzvictory.zhenghe.ai.model.AiResultState.Idle -> {
+                binding.textAiInsightStatus.text = getString(
+                    if (state.isAiMonthlyInsightEnabled) R.string.ai_monthly_insight_idle else R.string.ai_monthly_insight_disabled
+                )
+                binding.textAiInsightSummary.isVisible = false
+                binding.textAiInsightHighlights.isVisible = false
+                binding.textAiInsightRisks.isVisible = false
+                binding.textAiInsightActions.isVisible = false
+            }
+
+            com.hzvictory.zhenghe.ai.model.AiResultState.Loading -> {
+                binding.textAiInsightStatus.text = getString(R.string.ai_monthly_insight_loading)
+                binding.textAiInsightSummary.isVisible = false
+                binding.textAiInsightHighlights.isVisible = false
+                binding.textAiInsightRisks.isVisible = false
+                binding.textAiInsightActions.isVisible = false
+            }
+
+            is com.hzvictory.zhenghe.ai.model.AiResultState.Error -> {
+                binding.textAiInsightStatus.text = insightState.message
+                binding.textAiInsightSummary.isVisible = false
+                binding.textAiInsightHighlights.isVisible = false
+                binding.textAiInsightRisks.isVisible = false
+                binding.textAiInsightActions.isVisible = false
+            }
+
+            is com.hzvictory.zhenghe.ai.model.AiResultState.Partial -> {
+                renderInsightContent(insightState.value)
+                binding.textAiInsightStatus.text = insightState.message.orEmpty()
+            }
+
+            is com.hzvictory.zhenghe.ai.model.AiResultState.Success -> {
+                binding.textAiInsightStatus.text = getString(
+                    R.string.ai_monthly_insight_ready,
+                    DateUtils.formatYearMonthLabel(insightState.value.yearMonth)
+                )
+                renderInsightContent(insightState.value)
+            }
+        }
+    }
+
+    private fun renderInsightContent(insight: com.hzvictory.zhenghe.domain.model.MonthlyInsight) {
+        binding.textAiInsightSummary.isVisible = true
+        binding.textAiInsightHighlights.isVisible = insight.highlights.isNotEmpty()
+        binding.textAiInsightRisks.isVisible = insight.risks.isNotEmpty()
+        binding.textAiInsightActions.isVisible = insight.actions.isNotEmpty()
+        binding.textAiInsightSummary.text = insight.summary
+        binding.textAiInsightHighlights.text = insight.highlights.toSection(getString(R.string.ai_monthly_insight_highlights))
+        binding.textAiInsightRisks.text = insight.risks.toSection(getString(R.string.ai_monthly_insight_risks))
+        binding.textAiInsightActions.text = insight.actions.toSection(getString(R.string.ai_monthly_insight_actions))
+    }
+
     private fun navigateToDataManagement(month: String? = null, categoryId: Long? = null) {
         findNavController().navigate(
             R.id.dataManagementFragment,
@@ -121,5 +194,15 @@ class StatsFragment : Fragment(R.layout.fragment_stats) {
     override fun onDestroyView() {
         super.onDestroyView()
         _binding = null
+    }
+}
+
+private fun List<String>.toSection(title: String): String {
+    return buildString {
+        append(title)
+        forEach { item ->
+            append("\n- ")
+            append(item)
+        }
     }
 }

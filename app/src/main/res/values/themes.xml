@@ -5,6 +5,8 @@
         <item name="colorOnPrimary">@color/white</item>
         <item name="colorSecondary">@color/secondary</item>
         <item name="colorOnSecondary">@color/black</item>
+        <item name="fontFamily">@font/simhei</item>
+        <item name="android:fontFamily">@font/simhei</item>
         <item name="android:windowBackground">@color/background</item>
         <item name="android:statusBarColor">?attr/colorPrimaryVariant</item>
         <item name="android:navigationBarColor">@color/surface</item>

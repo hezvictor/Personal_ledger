@@ -1,10 +1,18 @@
 package com.hzvictory.zhenghe.ui.stats
 
 import com.hzvictory.zhenghe.MainDispatcherRule
+import com.hzvictory.zhenghe.ai.model.AiLedgerRawResult
+import com.hzvictory.zhenghe.ai.model.MonthlyInsightPayload
+import com.hzvictory.zhenghe.ai.repository.AiRepository
+import com.hzvictory.zhenghe.ai.usecase.BuildMonthlyInsightUseCase
+import com.hzvictory.zhenghe.data.repository.BudgetRepository
+import com.hzvictory.zhenghe.data.repository.MonthlyInsightCacheRepository
 import com.hzvictory.zhenghe.data.repository.SettingsRepository
 import com.hzvictory.zhenghe.data.repository.TransactionRepository
 import com.hzvictory.zhenghe.domain.model.AppSettings
+import com.hzvictory.zhenghe.domain.model.BudgetItem
 import com.hzvictory.zhenghe.domain.model.CategoryTotal
+import com.hzvictory.zhenghe.domain.model.MonthlyInsight
 import com.hzvictory.zhenghe.domain.model.MonthlyTotal
 import com.hzvictory.zhenghe.domain.model.TransactionItem
 import com.hzvictory.zhenghe.domain.model.TransactionSummary
@@ -21,6 +29,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
+import java.io.File
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class StatsViewModelTest {
@@ -45,7 +54,13 @@ class StatsViewModelTest {
                 MonthlyTotal(currentMonth, incomeInCent = 8_000L, expenseInCent = 5_000L)
             )
         )
-        val viewModel = StatsViewModel(repository, FakeSettingsRepository())
+        val viewModel = StatsViewModel(
+            transactionRepository = repository,
+            budgetRepository = FakeBudgetRepository(),
+            settingsRepository = FakeSettingsRepository(),
+            monthlyInsightCacheRepository = FakeMonthlyInsightCacheRepository(),
+            buildMonthlyInsightUseCase = BuildMonthlyInsightUseCase(FakeAiRepository())
+        )
 
         backgroundScope.launch { viewModel.uiState.collect { } }
         advanceUntilIdle()
@@ -62,33 +77,31 @@ class StatsViewModelTest {
     }
 
     @Test
-    fun selectMonth_shouldRefreshMonthlyAnalysis() = runTest {
+    fun generateMonthlyInsight_shouldUseAiAndCacheResult() = runTest {
         val currentMonth = DateUtils.currentYearMonth()
-        val previousMonth = DateUtils.previousYearMonth(currentMonth)
         val repository = FakeTransactionRepository(
             transactions = listOf(
-                TransactionItem(1L, TransactionType.EXPENSE, 2_000L, 1L, "Food", DateUtils.startOfMonth(previousMonth) + 1_000L, "Lunch"),
-                TransactionItem(2L, TransactionType.INCOME, 10_000L, 3L, "Salary", DateUtils.startOfMonth(currentMonth) + 1_000L, "Salary")
+                TransactionItem(1L, TransactionType.EXPENSE, 2_000L, 1L, "Food", DateUtils.startOfMonth(currentMonth) + 1_000L, "Lunch")
             ),
-            monthlyTotals = listOf(
-                MonthlyTotal(previousMonth, incomeInCent = 0L, expenseInCent = 2_000L),
-                MonthlyTotal(currentMonth, incomeInCent = 10_000L, expenseInCent = 0L)
-            )
+            monthlyTotals = listOf(MonthlyTotal(currentMonth, incomeInCent = 0L, expenseInCent = 2_000L))
         )
-        val viewModel = StatsViewModel(repository, FakeSettingsRepository())
+        val cacheRepository = FakeMonthlyInsightCacheRepository()
+        val viewModel = StatsViewModel(
+            transactionRepository = repository,
+            budgetRepository = FakeBudgetRepository(listOf(BudgetItem(1L, "Food", 3_000L))),
+            settingsRepository = FakeSettingsRepository(),
+            monthlyInsightCacheRepository = cacheRepository,
+            buildMonthlyInsightUseCase = BuildMonthlyInsightUseCase(FakeAiRepository())
+        )
 
         backgroundScope.launch { viewModel.uiState.collect { } }
         advanceUntilIdle()
-
-        viewModel.selectMonth(previousMonth)
+        viewModel.generateMonthlyInsight()
         advanceUntilIdle()
 
-        val state = viewModel.uiState.value
-        assertEquals(previousMonth, state.selectedMonth)
-        assertEquals(0L, state.monthIncome)
-        assertEquals(2_000L, state.monthExpense)
-        assertEquals(-2_000L, state.balanceInCent)
-        assertEquals("Food", state.topExpenseCategory)
+        val insightState = viewModel.uiState.value.monthlyInsightState
+        assertTrue(insightState is com.hzvictory.zhenghe.ai.model.AiResultState.Success)
+        assertEquals(currentMonth, cacheRepository.lastSaved?.yearMonth)
     }
 
     private class FakeTransactionRepository(
@@ -142,8 +155,50 @@ class StatsViewModelTest {
         override suspend fun getExpenseSum(startMillis: Long, endMillis: Long, categoryId: Long?): Long = 0L
     }
 
+    private class FakeBudgetRepository(
+        private val budgets: List<BudgetItem> = emptyList()
+    ) : BudgetRepository {
+        override fun observeMonthBudgets(yearMonth: String): Flow<List<BudgetItem>> = flowOf(budgets)
+        override suspend fun saveBudget(yearMonth: String, categoryId: Long?, amountInCent: Long) = Unit
+        override suspend fun getBudgetAmount(yearMonth: String, categoryId: Long?): Long? = null
+    }
+
     private class FakeSettingsRepository : SettingsRepository {
         override fun observeSettings(): Flow<AppSettings> = MutableStateFlow(AppSettings(currencySymbol = "$"))
         override suspend fun update(settings: AppSettings) = Unit
+    }
+
+    private class FakeMonthlyInsightCacheRepository : MonthlyInsightCacheRepository {
+        var lastSaved: MonthlyInsight? = null
+        override suspend fun getLatest(yearMonth: String): MonthlyInsight? = null
+        override suspend fun save(insight: MonthlyInsight) {
+            lastSaved = insight
+        }
+    }
+
+    private class FakeAiRepository : AiRepository {
+        override suspend fun transcribeAudio(audioFile: File): String = ""
+        override suspend fun parseLedgerText(
+            text: String,
+            categories: List<com.hzvictory.zhenghe.domain.model.CategoryItem>,
+            now: Long
+        ): AiLedgerRawResult = AiLedgerRawResult("", "{}")
+
+        override suspend fun parseLedgerAudio(
+            audioFile: File,
+            categories: List<com.hzvictory.zhenghe.domain.model.CategoryItem>,
+            now: Long
+        ): AiLedgerRawResult = AiLedgerRawResult("", "{}")
+
+        override suspend fun buildMonthlyInsight(payload: MonthlyInsightPayload): MonthlyInsight {
+            return MonthlyInsight(
+                yearMonth = payload.yearMonth,
+                summary = "Summary",
+                highlights = listOf("Highlight"),
+                risks = listOf("Risk"),
+                actions = listOf("Action"),
+                generatedAt = System.currentTimeMillis()
+            )
+        }
     }
 }

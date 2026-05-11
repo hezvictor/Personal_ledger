@@ -1,6 +1,12 @@
 package com.hzvictory.zhenghe.ui.edit
 
 import com.hzvictory.zhenghe.MainDispatcherRule
+import com.hzvictory.zhenghe.ai.model.AiLedgerRawResult
+import com.hzvictory.zhenghe.ai.model.MonthlyInsightPayload
+import com.hzvictory.zhenghe.ai.repository.AiRepository
+import com.hzvictory.zhenghe.ai.usecase.BuildMonthlyInsightUseCase
+import com.hzvictory.zhenghe.ai.usecase.ParseLedgerAudioUseCase
+import com.hzvictory.zhenghe.ai.usecase.ParseLedgerTextUseCase
 import com.hzvictory.zhenghe.app.BudgetAlertEngine
 import com.hzvictory.zhenghe.app.BudgetAlertService
 import com.hzvictory.zhenghe.data.repository.BudgetRepository
@@ -13,6 +19,7 @@ import com.hzvictory.zhenghe.domain.model.BudgetItem
 import com.hzvictory.zhenghe.domain.model.CategoryItem
 import com.hzvictory.zhenghe.domain.model.CategoryTotal
 import com.hzvictory.zhenghe.domain.model.CategoryType
+import com.hzvictory.zhenghe.domain.model.MonthlyInsight
 import com.hzvictory.zhenghe.domain.model.MonthlyTotal
 import com.hzvictory.zhenghe.domain.model.Sensitivity
 import com.hzvictory.zhenghe.domain.model.TransactionItem
@@ -30,10 +37,10 @@ import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
+import java.io.File
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class AddEditTransactionViewModelTest {
@@ -67,6 +74,40 @@ class AddEditTransactionViewModelTest {
     }
 
     @Test
+    fun parseLedgerText_shouldFillFieldsFromAiDraft() = runTest {
+        val aiRepository = FakeAiRepository(
+            ledgerRawResult = AiLedgerRawResult(
+                transcript = "今天午饭 25 微信",
+                rawJson = """
+                    {
+                      "amount": 25.0,
+                      "type": "expense",
+                      "category_name": "餐饮",
+                      "merchant_name": "食堂",
+                      "payment_method": "微信",
+                      "occurred_at": "2026-05-12",
+                      "note": "今天午饭 25 微信",
+                      "confidence": 92,
+                      "warnings": []
+                    }
+                """.trimIndent()
+            )
+        )
+        val viewModel = createViewModel(aiRepository = aiRepository)
+        advanceUntilIdle()
+
+        viewModel.parseLedgerText("今天午饭 25 微信")
+        advanceUntilIdle()
+
+        val state = viewModel.uiState.value
+        assertEquals("25", state.amountInput)
+        assertEquals("食堂", state.merchantName)
+        assertEquals("微信", state.paymentMethod)
+        assertEquals(AddEditAiStatus.DRAFT_READY, state.aiStatus)
+        assertTrue(state.aiGenerated)
+    }
+
+    @Test
     fun save_shouldPersistTransactionAndEmitSavedEvent() = runTest {
         val transactionRepository = FakeTransactionRepository()
         val feedbackRepository = FakeFeedbackRepository()
@@ -80,7 +121,9 @@ class AddEditTransactionViewModelTest {
             feedbackRepository = feedbackRepository,
             settingsRepository = settingsRepository,
             budgetAlertService = BudgetAlertService(transactionRepository, budgetRepository, BudgetAlertEngine()),
-            recommender = CategoryRecommender(categoryRepository, feedbackRepository)
+            recommender = CategoryRecommender(categoryRepository, feedbackRepository),
+            parseLedgerTextUseCase = ParseLedgerTextUseCase(FakeAiRepository(), categoryRepository, CategoryRecommender(categoryRepository, feedbackRepository)),
+            parseLedgerAudioUseCase = ParseLedgerAudioUseCase(FakeAiRepository(), categoryRepository, CategoryRecommender(categoryRepository, feedbackRepository))
         )
 
         advanceUntilIdle()
@@ -121,7 +164,9 @@ class AddEditTransactionViewModelTest {
                 FakeBudgetRepository(totalBudget = 10_000L, categoryBudget = 5_000L),
                 BudgetAlertEngine()
             ),
-            recommender = CategoryRecommender(categoryRepository, feedbackRepository)
+            recommender = CategoryRecommender(categoryRepository, feedbackRepository),
+            parseLedgerTextUseCase = ParseLedgerTextUseCase(FakeAiRepository(), categoryRepository, CategoryRecommender(categoryRepository, feedbackRepository)),
+            parseLedgerAudioUseCase = ParseLedgerAudioUseCase(FakeAiRepository(), categoryRepository, CategoryRecommender(categoryRepository, feedbackRepository))
         )
 
         advanceUntilIdle()
@@ -165,14 +210,18 @@ class AddEditTransactionViewModelTest {
         val transactionRepository = FakeTransactionRepository(
             existing = TransactionItem(9L, TransactionType.EXPENSE, 5_000L, 1L, "餐饮", 1_700_000_000_000L, "午饭")
         )
+        val categoryRepository = FakeCategoryRepository(defaultCategories())
+        val feedbackRepository = FakeFeedbackRepository()
         val viewModel = AddEditTransactionViewModel(
             transactionId = 9L,
             transactionRepository = transactionRepository,
-            categoryRepository = FakeCategoryRepository(defaultCategories()),
-            feedbackRepository = FakeFeedbackRepository(),
+            categoryRepository = categoryRepository,
+            feedbackRepository = feedbackRepository,
             settingsRepository = FakeSettingsRepository(),
             budgetAlertService = BudgetAlertService(transactionRepository, FakeBudgetRepository(), BudgetAlertEngine()),
-            recommender = CategoryRecommender(FakeCategoryRepository(defaultCategories()), FakeFeedbackRepository())
+            recommender = CategoryRecommender(categoryRepository, feedbackRepository),
+            parseLedgerTextUseCase = ParseLedgerTextUseCase(FakeAiRepository(), categoryRepository, CategoryRecommender(categoryRepository, feedbackRepository)),
+            parseLedgerAudioUseCase = ParseLedgerAudioUseCase(FakeAiRepository(), categoryRepository, CategoryRecommender(categoryRepository, feedbackRepository))
         )
         advanceUntilIdle()
 
@@ -186,9 +235,10 @@ class AddEditTransactionViewModelTest {
         assertTrue(event.await() is AddEditTransactionEvent.Deleted)
     }
 
-    private fun createViewModel(): AddEditTransactionViewModel {
+    private fun createViewModel(aiRepository: FakeAiRepository = FakeAiRepository()): AddEditTransactionViewModel {
         val feedbackRepository = FakeFeedbackRepository()
         val categoryRepository = FakeCategoryRepository(defaultCategories())
+        val recommender = CategoryRecommender(categoryRepository, feedbackRepository)
         return AddEditTransactionViewModel(
             transactionId = 0L,
             transactionRepository = FakeTransactionRepository(),
@@ -196,7 +246,9 @@ class AddEditTransactionViewModelTest {
             feedbackRepository = feedbackRepository,
             settingsRepository = FakeSettingsRepository(),
             budgetAlertService = BudgetAlertService(FakeTransactionRepository(), FakeBudgetRepository(), BudgetAlertEngine()),
-            recommender = CategoryRecommender(categoryRepository, feedbackRepository)
+            recommender = recommender,
+            parseLedgerTextUseCase = ParseLedgerTextUseCase(aiRepository, categoryRepository, recommender),
+            parseLedgerAudioUseCase = ParseLedgerAudioUseCase(aiRepository, categoryRepository, recommender)
         )
     }
 
@@ -293,6 +345,20 @@ class AddEditTransactionViewModelTest {
         override suspend fun saveBudget(yearMonth: String, categoryId: Long?, amountInCent: Long) = Unit
         override suspend fun getBudgetAmount(yearMonth: String, categoryId: Long?): Long? {
             return if (categoryId == null) totalBudget else categoryBudget
+        }
+    }
+
+    private class FakeAiRepository(
+        private val ledgerRawResult: AiLedgerRawResult = AiLedgerRawResult(
+            transcript = "午饭 12",
+            rawJson = """{"amount":12.0,"type":"expense","category_name":"餐饮","merchant_name":null,"payment_method":null,"occurred_at":"2026-05-12","note":"午饭 12","confidence":90,"warnings":[]}"""
+        )
+    ) : AiRepository {
+        override suspend fun transcribeAudio(audioFile: File): String = ledgerRawResult.transcript
+        override suspend fun parseLedgerText(text: String, categories: List<CategoryItem>, now: Long): AiLedgerRawResult = ledgerRawResult
+        override suspend fun parseLedgerAudio(audioFile: File, categories: List<CategoryItem>, now: Long): AiLedgerRawResult = ledgerRawResult
+        override suspend fun buildMonthlyInsight(payload: MonthlyInsightPayload): MonthlyInsight {
+            return MonthlyInsight(payload.yearMonth, "summary", emptyList(), emptyList(), emptyList(), System.currentTimeMillis())
         }
     }
 }

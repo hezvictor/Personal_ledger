@@ -3,6 +3,11 @@ package com.hzvictory.zhenghe.ui.edit
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.hzvictory.zhenghe.ai.model.LedgerDraft
+import com.hzvictory.zhenghe.ai.model.LedgerParseResult
+import com.hzvictory.zhenghe.ai.model.LedgerParseStatus
+import com.hzvictory.zhenghe.ai.usecase.ParseLedgerAudioUseCase
+import com.hzvictory.zhenghe.ai.usecase.ParseLedgerTextUseCase
 import com.hzvictory.zhenghe.app.BudgetAlertService
 import com.hzvictory.zhenghe.data.repository.CategoryRepository
 import com.hzvictory.zhenghe.data.repository.FeedbackRepository
@@ -24,6 +29,17 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import java.io.File
+import java.util.Locale
+
+enum class AddEditAiStatus {
+    IDLE,
+    RECORDING,
+    TRANSCRIBING,
+    PARSING,
+    DRAFT_READY,
+    ERROR
+}
 
 data class AddEditTransactionUiState(
     val transactionId: Long = 0L,
@@ -34,12 +50,20 @@ data class AddEditTransactionUiState(
     val dateMillis: Long = System.currentTimeMillis(),
     val amountInput: String = "",
     val note: String = "",
+    val merchantName: String = "",
+    val paymentMethod: String = "",
+    val sourceText: String = "",
+    val aiGenerated: Boolean = false,
     val recommendationMessage: String? = null,
     val recommendationCandidates: List<CategorySuggestion> = emptyList(),
     val isRecommendationEnabled: Boolean = true,
+    val isAiLedgerEnabled: Boolean = true,
     val amountError: String? = null,
     val categoryError: String? = null,
-    val canDelete: Boolean = false
+    val canDelete: Boolean = false,
+    val aiStatus: AddEditAiStatus = AddEditAiStatus.IDLE,
+    val aiStatusMessage: String? = null,
+    val aiDraft: LedgerDraft? = null
 )
 
 sealed interface AddEditTransactionEvent {
@@ -56,7 +80,9 @@ class AddEditTransactionViewModel(
     private val feedbackRepository: FeedbackRepository,
     private val settingsRepository: SettingsRepository,
     private val budgetAlertService: BudgetAlertService,
-    private val recommender: CategoryRecommender
+    private val recommender: CategoryRecommender,
+    private val parseLedgerTextUseCase: ParseLedgerTextUseCase,
+    private val parseLedgerAudioUseCase: ParseLedgerAudioUseCase
 ) : ViewModel() {
     private val _uiState = MutableStateFlow(
         AddEditTransactionUiState(
@@ -91,7 +117,7 @@ class AddEditTransactionViewModel(
             categoryError = null
         )
         viewModelScope.launch {
-            refreshCategories()
+            refreshCategories(autoSelectFirst = true)
             scheduleRecommendation(_uiState.value.note)
         }
     }
@@ -99,6 +125,16 @@ class AddEditTransactionViewModel(
     fun updateAmountInput(raw: String) {
         pendingSave = null
         _uiState.value = _uiState.value.copy(amountInput = raw, amountError = null)
+    }
+
+    fun updateMerchantName(value: String) {
+        pendingSave = null
+        _uiState.value = _uiState.value.copy(merchantName = value)
+    }
+
+    fun updatePaymentMethod(value: String) {
+        pendingSave = null
+        _uiState.value = _uiState.value.copy(paymentMethod = value)
     }
 
     fun selectDate(timeMillis: Long) {
@@ -114,7 +150,7 @@ class AddEditTransactionViewModel(
             selectedCategoryId = categoryId,
             categoryError = null,
             recommendationMessage = if (selectedFromCandidates && categoryName != null) {
-                "已选择推荐类别：$categoryName"
+                "已选择推荐分类：$categoryName"
             } else {
                 _uiState.value.recommendationMessage
             }
@@ -127,6 +163,77 @@ class AddEditTransactionViewModel(
         scheduleRecommendation(note)
     }
 
+    fun markRecordingStarted() {
+        if (!_uiState.value.isAiLedgerEnabled) {
+            viewModelScope.launch {
+                _events.emit(AddEditTransactionEvent.Message("设置中已关闭 AI 记账解析。"))
+            }
+            return
+        }
+        _uiState.value = _uiState.value.copy(
+            aiStatus = AddEditAiStatus.RECORDING,
+            aiStatusMessage = "正在录音…"
+        )
+    }
+
+    fun cancelRecording() {
+        _uiState.value = _uiState.value.copy(
+            aiStatus = AddEditAiStatus.IDLE,
+            aiStatusMessage = null
+        )
+    }
+
+    fun parseLedgerText(input: String) {
+        val text = input.trim()
+        if (text.isBlank()) {
+            viewModelScope.launch {
+                _events.emit(AddEditTransactionEvent.Message("请输入要解析的记账内容。"))
+            }
+            return
+        }
+        if (!_uiState.value.isAiLedgerEnabled) {
+            viewModelScope.launch {
+                _events.emit(AddEditTransactionEvent.Message("设置中已关闭 AI 记账解析。"))
+            }
+            return
+        }
+        viewModelScope.launch {
+            _uiState.value = _uiState.value.copy(
+                aiStatus = AddEditAiStatus.PARSING,
+                aiStatusMessage = "正在解析文本…"
+            )
+            runCatching {
+                parseLedgerTextUseCase(text)
+            }.onSuccess { result ->
+                applyParseResult(result)
+            }.onFailure { error ->
+                handleParseFailure(error.message ?: "AI 解析失败，请稍后重试。")
+            }
+        }
+    }
+
+    fun parseLedgerAudio(audioFile: File) {
+        if (!_uiState.value.isAiLedgerEnabled) {
+            viewModelScope.launch {
+                _events.emit(AddEditTransactionEvent.Message("设置中已关闭 AI 记账解析。"))
+            }
+            return
+        }
+        viewModelScope.launch {
+            _uiState.value = _uiState.value.copy(
+                aiStatus = AddEditAiStatus.TRANSCRIBING,
+                aiStatusMessage = "正在识别语音…"
+            )
+            runCatching {
+                parseLedgerAudioUseCase(audioFile)
+            }.onSuccess { result ->
+                applyParseResult(result)
+            }.onFailure { error ->
+                handleParseFailure(error.message ?: "AI 语音解析失败，请稍后重试。")
+            }
+        }
+    }
+
     fun save() {
         viewModelScope.launch {
             val amountInCent = CurrencyUtils.parseToCent(_uiState.value.amountInput)
@@ -135,9 +242,9 @@ class AddEditTransactionViewModel(
                 return@launch
             }
 
-            val selectedCategoryId = _uiState.value.selectedCategoryId ?: _uiState.value.categories.firstOrNull()?.id
+            val selectedCategoryId = _uiState.value.selectedCategoryId
             if (selectedCategoryId == null) {
-                _uiState.value = _uiState.value.copy(categoryError = "请先选择类别")
+                _uiState.value = _uiState.value.copy(categoryError = "请选择分类")
                 return@launch
             }
 
@@ -148,7 +255,11 @@ class AddEditTransactionViewModel(
                 categoryId = selectedCategoryId,
                 categoryName = selectedCategoryName(selectedCategoryId),
                 dateMillis = _uiState.value.dateMillis,
-                note = _uiState.value.note.trim()
+                note = _uiState.value.note.trim(),
+                merchantName = _uiState.value.merchantName.trim(),
+                paymentMethod = _uiState.value.paymentMethod.trim(),
+                sourceText = _uiState.value.sourceText.trim(),
+                aiGenerated = _uiState.value.aiGenerated
             )
 
             val alerts = if (item.type == TransactionType.EXPENSE) {
@@ -192,19 +303,22 @@ class AddEditTransactionViewModel(
     private fun observeSettings() {
         viewModelScope.launch {
             settingsRepository.observeSettings().collect { settings ->
-                val wasEnabled = _uiState.value.isRecommendationEnabled
-                _uiState.value = _uiState.value.copy(isRecommendationEnabled = settings.aiRecommendationEnabled)
+                val wasRecommendationEnabled = _uiState.value.isRecommendationEnabled
+                _uiState.value = _uiState.value.copy(
+                    isRecommendationEnabled = settings.aiRecommendationEnabled,
+                    isAiLedgerEnabled = settings.aiLedgerParsingEnabled
+                )
                 when {
                     !settings.aiRecommendationEnabled -> {
                         recommendationJob?.cancel()
                         predictedCategoryId = null
                         _uiState.value = _uiState.value.copy(
-                            recommendationMessage = if (_uiState.value.note.isBlank()) null else "本地智能分类推荐已关闭",
+                            recommendationMessage = if (_uiState.value.note.isBlank()) null else "本地分类推荐已关闭。",
                             recommendationCandidates = emptyList()
                         )
                     }
 
-                    !wasEnabled && settings.aiRecommendationEnabled && _uiState.value.note.isNotBlank() -> {
+                    !wasRecommendationEnabled && settings.aiRecommendationEnabled && _uiState.value.note.isNotBlank() -> {
                         scheduleRecommendation(_uiState.value.note)
                     }
                 }
@@ -225,14 +339,83 @@ class AddEditTransactionViewModel(
                         dateMillis = existing.dateMillis,
                         amountInput = formatAmountInput(existing.amountInCent),
                         note = existing.note,
+                        merchantName = existing.merchantName,
+                        paymentMethod = existing.paymentMethod,
+                        sourceText = existing.sourceText,
+                        aiGenerated = existing.aiGenerated,
                         canDelete = true
                     )
                 }
             }
-            refreshCategories()
+            refreshCategories(preferredSelectedId = _uiState.value.selectedCategoryId, autoSelectFirst = transactionId == 0L)
             if (transactionId == 0L && _uiState.value.note.isNotBlank()) {
                 scheduleRecommendation(_uiState.value.note)
             }
+        }
+    }
+
+    private suspend fun applyParseResult(result: LedgerParseResult) {
+        val draft = result.draft
+        if (draft?.type != null && draft.type != _uiState.value.type) {
+            _uiState.value = _uiState.value.copy(type = draft.type)
+            refreshCategories(preferredSelectedId = draft.categoryId, autoSelectFirst = draft.categoryId != null)
+        } else if (draft?.categoryId == null) {
+            refreshCategories(preferredSelectedId = null, autoSelectFirst = false)
+        }
+
+        val newState = _uiState.value.copy(
+            amountInput = draft?.amountInCent?.let(::formatAmountInput) ?: _uiState.value.amountInput,
+            note = draft?.note ?: _uiState.value.note,
+            merchantName = draft?.merchantName ?: _uiState.value.merchantName,
+            paymentMethod = draft?.paymentMethod ?: _uiState.value.paymentMethod,
+            sourceText = result.transcript,
+            aiGenerated = draft != null,
+            dateMillis = draft?.dateMillis ?: _uiState.value.dateMillis,
+            selectedCategoryId = draft?.categoryId ?: _uiState.value.selectedCategoryId,
+            categoryError = if (result.status == LedgerParseStatus.PARTIAL && draft?.categoryId == null) {
+                "请确认分类"
+            } else {
+                null
+            },
+            aiDraft = draft,
+            aiStatus = when (result.status) {
+                LedgerParseStatus.SUCCESS, LedgerParseStatus.PARTIAL -> AddEditAiStatus.DRAFT_READY
+                LedgerParseStatus.FAILED -> AddEditAiStatus.ERROR
+            },
+            aiStatusMessage = buildStatusMessage(result)
+        )
+        _uiState.value = newState
+        if (result.status == LedgerParseStatus.FAILED) {
+            _events.emit(AddEditTransactionEvent.Message(result.errorMessage ?: "AI 解析失败。"))
+        }
+    }
+
+    private suspend fun handleParseFailure(message: String) {
+        _uiState.value = _uiState.value.copy(
+            aiStatus = AddEditAiStatus.ERROR,
+            aiStatusMessage = message
+        )
+        _events.emit(AddEditTransactionEvent.Message(message))
+    }
+
+    private fun buildStatusMessage(result: LedgerParseResult): String {
+        return when (result.status) {
+            LedgerParseStatus.SUCCESS -> {
+                val warnings = result.draft?.parseWarnings.orEmpty()
+                if (warnings.isEmpty()) {
+                    "AI 已填充表单，请确认后保存。"
+                } else {
+                    "AI 已填充表单，请留意：${warnings.joinToString(" / ")}"
+                }
+            }
+
+            LedgerParseStatus.PARTIAL -> {
+                val warnings = result.draft?.parseWarnings.orEmpty()
+                val warningText = if (warnings.isEmpty()) "" else " 提示：${warnings.joinToString(" / ")}"
+                "${result.errorMessage ?: "AI 结果需要你进一步确认。"}$warningText"
+            }
+
+            LedgerParseStatus.FAILED -> result.errorMessage ?: "AI 解析失败。"
         }
     }
 
@@ -250,12 +433,19 @@ class AddEditTransactionViewModel(
         return _uiState.value.categories.firstOrNull { it.id == selectedCategoryId }?.name ?: "未分类"
     }
 
-    private suspend fun refreshCategories() {
+    private suspend fun refreshCategories(
+        preferredSelectedId: Long? = _uiState.value.selectedCategoryId,
+        autoSelectFirst: Boolean = true
+    ) {
         val type = if (_uiState.value.type == TransactionType.EXPENSE) CategoryType.EXPENSE else CategoryType.INCOME
         val categories = categoryRepository.getByType(type)
-        val selected = _uiState.value.selectedCategoryId?.takeIf { currentId ->
+        val selected = preferredSelectedId?.takeIf { currentId ->
             categories.any { it.id == currentId }
-        } ?: categories.firstOrNull()?.id
+        } ?: if (autoSelectFirst) {
+            categories.firstOrNull()?.id
+        } else {
+            null
+        }
 
         _uiState.value = _uiState.value.copy(
             categories = categories,
@@ -269,7 +459,7 @@ class AddEditTransactionViewModel(
         if (!_uiState.value.isRecommendationEnabled) {
             predictedCategoryId = null
             _uiState.value = _uiState.value.copy(
-                recommendationMessage = if (note.isBlank()) null else "本地智能分类推荐已关闭",
+                recommendationMessage = if (note.isBlank()) null else "本地分类推荐已关闭。",
                 recommendationCandidates = emptyList()
             )
             return
@@ -294,7 +484,7 @@ class AddEditTransactionViewModel(
         if (recommendations.isEmpty()) {
             predictedCategoryId = null
             _uiState.value = _uiState.value.copy(
-                recommendationMessage = "未找到合适推荐，请手动选择类别",
+                recommendationMessage = "未找到合适推荐，请手动选择分类。",
                 recommendationCandidates = emptyList()
             )
             return
@@ -302,13 +492,19 @@ class AddEditTransactionViewModel(
 
         predictedCategoryId = recommendations.first().categoryId
         _uiState.value = _uiState.value.copy(
-            recommendationMessage = "根据备注为你推荐以下类别，可点按回填：",
+            recommendationMessage = "根据备注为你推荐以下分类：",
             recommendationCandidates = recommendations
         )
     }
 
     private fun formatAmountInput(amountInCent: Long): String {
-        return if (amountInCent == 0L) "" else (amountInCent / 100.0).toString()
+        return if (amountInCent == 0L) {
+            ""
+        } else {
+            String.format(Locale.US, "%.2f", amountInCent / 100.0)
+                .removeSuffix(".00")
+                .removeSuffix("0")
+        }
     }
 
     companion object {
@@ -319,7 +515,9 @@ class AddEditTransactionViewModel(
             feedbackRepository: FeedbackRepository,
             settingsRepository: SettingsRepository,
             budgetAlertService: BudgetAlertService,
-            recommender: CategoryRecommender
+            recommender: CategoryRecommender,
+            parseLedgerTextUseCase: ParseLedgerTextUseCase,
+            parseLedgerAudioUseCase: ParseLedgerAudioUseCase
         ): ViewModelProvider.Factory {
             return object : ViewModelProvider.Factory {
                 @Suppress("UNCHECKED_CAST")
@@ -331,7 +529,9 @@ class AddEditTransactionViewModel(
                         feedbackRepository = feedbackRepository,
                         settingsRepository = settingsRepository,
                         budgetAlertService = budgetAlertService,
-                        recommender = recommender
+                        recommender = recommender,
+                        parseLedgerTextUseCase = parseLedgerTextUseCase,
+                        parseLedgerAudioUseCase = parseLedgerAudioUseCase
                     ) as T
                 }
             }

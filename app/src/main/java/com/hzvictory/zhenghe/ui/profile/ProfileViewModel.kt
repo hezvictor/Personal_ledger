@@ -16,7 +16,7 @@ class ProfileViewModel(
 ) : ViewModel() {
     val settingsSummary: StateFlow<String> = settingsRepository.observeSettings()
         .map { settings ->
-            "货币 ${settings.currencySymbol} · 推荐${if (settings.aiRecommendationEnabled) "已开启" else "已关闭"} · 灵敏度 ${settings.sensitivity.label()} · 主题 ${settings.themeMode.label()}"
+            "货币 ${settings.currencySymbol} · 分类推荐${settings.aiRecommendationEnabled.flag()} · AI记账${settings.aiLedgerParsingEnabled.flag()} · 月度洞察${settings.aiMonthlyInsightEnabled.flag()} · 灵敏度 ${settings.sensitivity.label()} · 主题 ${settings.themeMode.label()}"
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), "")
 
@@ -31,6 +31,8 @@ class ProfileViewModel(
         }
     }
 }
+
+private fun Boolean.flag(): String = if (this) "已开启" else "已关闭"
 
 private fun Sensitivity.label(): String = when (this) {
     Sensitivity.LOOSE -> "宽松"

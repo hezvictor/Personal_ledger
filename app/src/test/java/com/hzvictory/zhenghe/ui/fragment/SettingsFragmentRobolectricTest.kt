@@ -35,6 +35,8 @@ class SettingsFragmentRobolectricTest {
                 currencySymbol = "$",
                 themeMode = ThemeMode.SYSTEM,
                 aiRecommendationEnabled = false,
+                aiLedgerParsingEnabled = false,
+                aiMonthlyInsightEnabled = true,
                 sensitivity = Sensitivity.STRICT
             )
         )
@@ -47,11 +49,15 @@ class SettingsFragmentRobolectricTest {
 
         val currencyInput = activity.findViewById<TextInputEditText>(R.id.edit_currency)
         val aiSwitch = activity.findViewById<SwitchMaterial>(R.id.switch_ai)
+        val aiLedgerSwitch = activity.findViewById<SwitchMaterial>(R.id.switch_ai_ledger)
+        val aiMonthlySwitch = activity.findViewById<SwitchMaterial>(R.id.switch_ai_monthly)
         val strict = activity.findViewById<RadioButton>(R.id.radio_strict)
         val saveButton = activity.findViewById<MaterialButton>(R.id.button_save_settings)
 
         assertEquals("$", currencyInput.text?.toString())
         assertFalse(aiSwitch.isChecked)
+        assertFalse(aiLedgerSwitch.isChecked)
+        assertTrue(aiMonthlySwitch.isChecked)
         assertTrue(strict.isChecked)
 
         saveButton.performClick()

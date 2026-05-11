@@ -18,13 +18,22 @@ class SettingsViewModel(
     val settings: StateFlow<AppSettings> = settingsRepository.observeSettings()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AppSettings())
 
-    fun save(currency: String, themeMode: ThemeMode, aiEnabled: Boolean, sensitivity: Sensitivity) {
+    fun save(
+        currency: String,
+        themeMode: ThemeMode,
+        aiRecommendationEnabled: Boolean,
+        aiLedgerParsingEnabled: Boolean,
+        aiMonthlyInsightEnabled: Boolean,
+        sensitivity: Sensitivity
+    ) {
         viewModelScope.launch {
             settingsRepository.update(
                 AppSettings(
                     currencySymbol = currency.ifBlank { "¥" },
                     themeMode = themeMode,
-                    aiRecommendationEnabled = aiEnabled,
+                    aiRecommendationEnabled = aiRecommendationEnabled,
+                    aiLedgerParsingEnabled = aiLedgerParsingEnabled,
+                    aiMonthlyInsightEnabled = aiMonthlyInsightEnabled,
                     sensitivity = sensitivity
                 )
             )

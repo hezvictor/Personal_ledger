@@ -20,17 +20,26 @@ class SettingsViewModelTest {
     val dispatcherRule = MainDispatcherRule()
 
     @Test
-    fun save_shouldPersistThemeAiAndSensitivity() = runTest {
+    fun save_shouldPersistAiFlagsThemeAndSensitivity() = runTest {
         val repository = FakeSettingsRepository()
         val viewModel = SettingsViewModel(repository)
 
-        viewModel.save("$", ThemeMode.DARK, aiEnabled = false, sensitivity = Sensitivity.STRICT)
+        viewModel.save(
+            currency = "$",
+            themeMode = ThemeMode.DARK,
+            aiRecommendationEnabled = false,
+            aiLedgerParsingEnabled = false,
+            aiMonthlyInsightEnabled = true,
+            sensitivity = Sensitivity.STRICT
+        )
         advanceUntilIdle()
 
         val saved = repository.state.value
         assertEquals("$", saved.currencySymbol)
         assertEquals(ThemeMode.DARK, saved.themeMode)
         assertEquals(false, saved.aiRecommendationEnabled)
+        assertEquals(false, saved.aiLedgerParsingEnabled)
+        assertEquals(true, saved.aiMonthlyInsightEnabled)
         assertEquals(Sensitivity.STRICT, saved.sensitivity)
     }
 

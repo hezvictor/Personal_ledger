@@ -40,8 +40,8 @@ interface TransactionDao {
 
     @Query(
         """
-        SELECT t.id, t.type, t.amountInCent, t.categoryId, COALESCE(c.name, '未分类') AS categoryName,
-               t.dateMillis, t.note, t.deletedAt
+        SELECT t.id, t.type, t.amountInCent, t.categoryId, COALESCE(c.name, 'Uncategorized') AS categoryName,
+               t.dateMillis, t.note, t.deletedAt, t.merchantName, t.paymentMethod, t.sourceText, t.aiGenerated
         FROM transactions t
         LEFT JOIN categories c ON t.categoryId = c.id
         WHERE (:startMillis IS NULL OR t.dateMillis >= :startMillis)
@@ -62,8 +62,8 @@ interface TransactionDao {
 
     @Query(
         """
-        SELECT t.id, t.type, t.amountInCent, t.categoryId, COALESCE(c.name, '未分类') AS categoryName,
-               t.dateMillis, t.note, t.deletedAt
+        SELECT t.id, t.type, t.amountInCent, t.categoryId, COALESCE(c.name, 'Uncategorized') AS categoryName,
+               t.dateMillis, t.note, t.deletedAt, t.merchantName, t.paymentMethod, t.sourceText, t.aiGenerated
         FROM transactions t
         LEFT JOIN categories c ON t.categoryId = c.id
         WHERE t.deletedAt IS NULL
@@ -99,7 +99,7 @@ interface TransactionDao {
 
     @Query(
         """
-        SELECT t.categoryId AS categoryId, COALESCE(c.name, '未分类') AS categoryName, SUM(t.amountInCent) AS totalInCent
+        SELECT t.categoryId AS categoryId, COALESCE(c.name, 'Uncategorized') AS categoryName, SUM(t.amountInCent) AS totalInCent
         FROM transactions t
         LEFT JOIN categories c ON t.categoryId = c.id
         WHERE t.type = 'EXPENSE'
@@ -146,8 +146,8 @@ interface TransactionDao {
 
     @Query(
         """
-        SELECT t.id, t.type, t.amountInCent, t.categoryId, COALESCE(c.name, '未分类') AS categoryName,
-               t.dateMillis, t.note, t.deletedAt
+        SELECT t.id, t.type, t.amountInCent, t.categoryId, COALESCE(c.name, 'Uncategorized') AS categoryName,
+               t.dateMillis, t.note, t.deletedAt, t.merchantName, t.paymentMethod, t.sourceText, t.aiGenerated
         FROM transactions t
         LEFT JOIN categories c ON t.categoryId = c.id
         WHERE t.deletedAt IS NULL

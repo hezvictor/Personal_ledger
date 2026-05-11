@@ -9,10 +9,12 @@ import androidx.room.TypeConverters
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import com.hzvictory.zhenghe.data.local.converter.EnumConverter
+import com.hzvictory.zhenghe.data.local.dao.AiMonthlyInsightDao
 import com.hzvictory.zhenghe.data.local.dao.BudgetDao
 import com.hzvictory.zhenghe.data.local.dao.CategoryDao
 import com.hzvictory.zhenghe.data.local.dao.FeedbackDao
 import com.hzvictory.zhenghe.data.local.dao.TransactionDao
+import com.hzvictory.zhenghe.data.local.entity.AiMonthlyInsightEntity
 import com.hzvictory.zhenghe.data.local.entity.BudgetEntity
 import com.hzvictory.zhenghe.data.local.entity.CategoryEntity
 import com.hzvictory.zhenghe.data.local.entity.FeedbackSampleEntity
@@ -20,8 +22,14 @@ import com.hzvictory.zhenghe.data.local.entity.TransactionEntity
 import com.hzvictory.zhenghe.data.repository.CategoryRepositoryImpl
 
 @Database(
-    entities = [TransactionEntity::class, CategoryEntity::class, BudgetEntity::class, FeedbackSampleEntity::class],
-    version = 3,
+    entities = [
+        TransactionEntity::class,
+        CategoryEntity::class,
+        BudgetEntity::class,
+        FeedbackSampleEntity::class,
+        AiMonthlyInsightEntity::class
+    ],
+    version = 5,
     exportSchema = false
 )
 @TypeConverters(EnumConverter::class)
@@ -30,6 +38,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun categoryDao(): CategoryDao
     abstract fun budgetDao(): BudgetDao
     abstract fun feedbackDao(): FeedbackDao
+    abstract fun aiMonthlyInsightDao(): AiMonthlyInsightDao
 
     companion object {
         const val DB_NAME = "finance_assistant.db"
@@ -45,8 +54,7 @@ abstract class AppDatabase : RoomDatabase() {
                     DB_NAME
                 )
                     .fallbackToDestructiveMigration(false)
-                    .addMigrations(MIGRATION_1_2)
-                    .addMigrations(MIGRATION_2_3)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
                     .addCallback(SeedCallback())
                     .build()
                     .also { INSTANCE = it }
@@ -89,6 +97,37 @@ abstract class AppDatabase : RoomDatabase() {
         private val MIGRATION_2_3 = object : Migration(2, 3) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE transactions ADD COLUMN deletedAt INTEGER")
+            }
+        }
+
+        private val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE transactions ADD COLUMN merchantName TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE transactions ADD COLUMN paymentMethod TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE transactions ADD COLUMN sourceText TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE transactions ADD COLUMN aiGenerated INTEGER NOT NULL DEFAULT 0")
+            }
+        }
+
+        private val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS ai_monthly_insights (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        yearMonth TEXT NOT NULL,
+                        summary TEXT NOT NULL,
+                        highlightsJson TEXT NOT NULL,
+                        risksJson TEXT NOT NULL,
+                        actionsJson TEXT NOT NULL,
+                        generatedAt INTEGER NOT NULL,
+                        modelName TEXT NOT NULL
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS index_ai_monthly_insights_yearMonth ON ai_monthly_insights(yearMonth)"
+                )
             }
         }
     }

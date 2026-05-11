@@ -31,7 +31,7 @@ class DataManagementFragment : Fragment(R.layout.fragment_data_management) {
     private var _binding: FragmentDataManagementBinding? = null
     private val binding get() = _binding!!
 
-    private var currencySymbol: String = "$"
+    private var currencySymbol: String = "¥"
     private var monthLabelMap: Map<String, String?> = emptyMap()
     private var categoryLabelMap: Map<String, Long?> = emptyMap()
     private var typeLabelMap: Map<String, TransactionTypeFilter> = emptyMap()

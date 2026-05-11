@@ -22,6 +22,8 @@ class SettingsDataStore(context: Context) {
             currencySymbol = preferences[KEY_CURRENCY] ?: "¥",
             themeMode = ThemeMode.valueOf(preferences[KEY_THEME] ?: ThemeMode.SYSTEM.name),
             aiRecommendationEnabled = preferences[KEY_AI_ENABLED] ?: true,
+            aiLedgerParsingEnabled = preferences[KEY_AI_LEDGER_ENABLED] ?: true,
+            aiMonthlyInsightEnabled = preferences[KEY_AI_MONTHLY_ENABLED] ?: true,
             sensitivity = Sensitivity.valueOf(preferences[KEY_SENSITIVITY] ?: Sensitivity.NORMAL.name)
         )
     }
@@ -31,6 +33,8 @@ class SettingsDataStore(context: Context) {
             preferences[KEY_CURRENCY] = settings.currencySymbol
             preferences[KEY_THEME] = settings.themeMode.name
             preferences[KEY_AI_ENABLED] = settings.aiRecommendationEnabled
+            preferences[KEY_AI_LEDGER_ENABLED] = settings.aiLedgerParsingEnabled
+            preferences[KEY_AI_MONTHLY_ENABLED] = settings.aiMonthlyInsightEnabled
             preferences[KEY_SENSITIVITY] = settings.sensitivity.name
         }
     }
@@ -39,6 +43,8 @@ class SettingsDataStore(context: Context) {
         val KEY_CURRENCY = stringPreferencesKey("currency_symbol")
         val KEY_THEME = stringPreferencesKey("theme_mode")
         val KEY_AI_ENABLED = booleanPreferencesKey("ai_enabled")
+        val KEY_AI_LEDGER_ENABLED = booleanPreferencesKey("ai_ledger_enabled")
+        val KEY_AI_MONTHLY_ENABLED = booleanPreferencesKey("ai_monthly_enabled")
         val KEY_SENSITIVITY = stringPreferencesKey("sensitivity")
     }
 }

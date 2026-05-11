@@ -44,7 +44,9 @@ class SettingsFragment : Fragment(R.layout.fragment_settings) {
             viewModel.save(
                 currency = binding.editCurrency.text?.toString().orEmpty(),
                 themeMode = themeMode,
-                aiEnabled = binding.switchAi.isChecked,
+                aiRecommendationEnabled = binding.switchAi.isChecked,
+                aiLedgerParsingEnabled = binding.switchAiLedger.isChecked,
+                aiMonthlyInsightEnabled = binding.switchAiMonthly.isChecked,
                 sensitivity = sensitivity
             )
             Toast.makeText(requireContext(), getString(R.string.save_success), Toast.LENGTH_SHORT).show()
@@ -57,6 +59,8 @@ class SettingsFragment : Fragment(R.layout.fragment_settings) {
                         binding.editCurrency.setText(settings.currencySymbol)
                     }
                     binding.switchAi.isChecked = settings.aiRecommendationEnabled
+                    binding.switchAiLedger.isChecked = settings.aiLedgerParsingEnabled
+                    binding.switchAiMonthly.isChecked = settings.aiMonthlyInsightEnabled
                     when (settings.themeMode) {
                         ThemeMode.SYSTEM -> binding.radioThemeSystem.isChecked = true
                         ThemeMode.LIGHT -> binding.radioThemeLight.isChecked = true
