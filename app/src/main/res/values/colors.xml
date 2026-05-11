@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="primary">#1D6B57</color>
+    <color name="primary_dark">#125241</color>
+    <color name="secondary">#D9A441</color>
+    <color name="background">#F7F5F0</color>
+    <color name="surface">#FFFFFFFF</color>
+    <color name="text_primary">#1E1E1E</color>
+    <color name="text_secondary">#5C5C5C</color>
+    <color name="income">#2E7D32</color>
+    <color name="expense">#C84B31</color>
+    <color name="warning">#D7A51D</color>
+    <color name="danger">#B3261E</color>
+    <color name="black">#FF000000</color>
+    <color name="white">#FFFFFFFF</color>
+</resources>

@@ -1,0 +1,116 @@
+<resources>
+    <string name="app_name">个人记账本</string>
+    <string name="nav_ledger">记账</string>
+    <string name="nav_stats">统计</string>
+    <string name="nav_profile">我的</string>
+    <string name="nav_data">全部数据</string>
+
+    <string name="today_expense">今日支出</string>
+    <string name="today_income">今日收入</string>
+    <string name="month_expense">本月支出</string>
+    <string name="month_income">本月收入</string>
+    <string name="budget_remaining">预算剩余</string>
+    <string name="recent_transactions">近期记录</string>
+    <string name="all_transactions">全部记录</string>
+    <string name="view_all">查看全部</string>
+
+    <string name="save">保存</string>
+    <string name="save_total_budget">保存总预算</string>
+    <string name="transaction_amount">金额</string>
+    <string name="transaction_note">备注</string>
+    <string name="transaction_category">类别</string>
+    <string name="transaction_date">日期</string>
+    <string name="transaction_type_expense">支出</string>
+    <string name="transaction_type_income">收入</string>
+
+    <string name="stats_title">月度统计</string>
+    <string name="stats_select_month">统计月份</string>
+    <string name="stats_overview">月度概览</string>
+    <string name="stats_balance">结余</string>
+    <string name="stats_transaction_count">记录笔数</string>
+    <string name="stats_top_category">消费最高类别：%1$s</string>
+    <string name="stats_month_summary">收入 %1$s / 支出 %2$s</string>
+    <string name="stats_empty">当前月份暂无数据，先去记一笔吧</string>
+    <string name="stats_category_breakdown">分类消费占比</string>
+    <string name="stats_daily_trend">每日收支趋势</string>
+    <string name="stats_recent_months">近六个月趋势</string>
+    <string name="stats_total_transactions_value">%1$d 笔</string>
+    <string name="stats_none">暂无</string>
+
+    <string name="profile_title">个人中心</string>
+    <string name="budget_center">预算中心</string>
+    <string name="category_manage">类别管理</string>
+    <string name="settings">偏好设置</string>
+    <string name="about">关于应用</string>
+    <string name="about_desc">这是一款完全离线运行的本地记账应用，数据仅保存在你的设备中。</string>
+
+    <string name="export_csv">导出 CSV</string>
+    <string name="backup_database">备份数据库</string>
+    <string name="restore_database">恢复备份</string>
+
+    <string name="empty_transactions">还没有账单，先记录第一笔吧</string>
+    <string name="hint_amount">请输入金额，例如 32.50</string>
+    <string name="hint_note">例如：午饭、地铁、工资</string>
+    <string name="hint_search">搜索备注</string>
+    <string name="quick_today">今天</string>
+    <string name="quick_week">本周</string>
+    <string name="quick_month">本月</string>
+    <string name="quick_all">全部</string>
+
+    <string name="add_transaction">添加记录</string>
+    <string name="edit_transaction">编辑记录</string>
+    <string name="category_suggestion">类别推荐</string>
+    <string name="no_suggestion">可从下拉列表选择类别</string>
+    <string name="save_success">保存成功</string>
+    <string name="save_success_with_alerts">保存成功，提醒：%1$s</string>
+
+    <string name="delete">删除</string>
+    <string name="delete_record">删除记录</string>
+    <string name="deactivate">停用</string>
+    <string name="cancel">取消</string>
+    <string name="cancel_and_back">取消返回</string>
+    <string name="confirm">确定</string>
+    <string name="theme_label">主题模式</string>
+    <string name="currency_label">货币符号</string>
+    <string name="ai_recommend_label">开启智能分类推荐</string>
+    <string name="sensitivity_label">异常提醒灵敏度</string>
+    <string name="sensitivity_loose">宽松</string>
+    <string name="sensitivity_normal">正常</string>
+    <string name="sensitivity_strict">严格</string>
+
+    <string name="export_success">导出成功</string>
+    <string name="backup_success">备份成功</string>
+    <string name="restore_success">恢复成功，应用将重新加载数据</string>
+    <string name="operation_failed">操作失败</string>
+    <string name="close_page">关闭当前页面</string>
+    <string name="month_total_budget">本月总预算</string>
+    <string name="budget_help_text">先设置总预算，再点击下方分类预算卡片逐项编辑。</string>
+    <string name="budget_amount_hint">例如 500.00</string>
+    <string name="edit_category_budget_title">设置 %1$s 预算</string>
+    <string name="category_help_text">支持新增、编辑和删除类别。删除已使用类别时，可选择同步删除关联记录，或迁移到其他同类型类别后再删除。</string>
+    <string name="add_category">新增类别</string>
+    <string name="edit_category_title">编辑类别</string>
+    <string name="edit_label">编辑</string>
+    <string name="delete_record_confirm">确认删除这条记录吗？</string>
+    <string name="delete_success">记录已删除</string>
+    <string name="empty_note">无备注</string>
+    <string name="home_month_summary">本月支出 %1$s / 本月收入 %2$s</string>
+    <string name="history_month_filter">历史月份筛选</string>
+    <string name="all_months">全部月份</string>
+    <string name="all_data_summary">显示全部数据</string>
+
+    <string name="data_management_title">全部数据</string>
+    <string name="data_management_summary">共 %1$d 条记录</string>
+    <string name="data_month_filter">筛选月份</string>
+    <string name="data_category_filter">筛选类别</string>
+    <string name="data_type_filter">收支类型</string>
+    <string name="data_sort_filter">排序方式</string>
+    <string name="data_min_amount">最小金额</string>
+    <string name="data_max_amount">最大金额</string>
+    <string name="data_filter_all_categories">全部类别</string>
+    <string name="data_filter_all_types">全部类型</string>
+    <string name="data_sort_date_desc">按日期从新到旧</string>
+    <string name="data_sort_date_asc">按日期从旧到新</string>
+    <string name="data_sort_amount_desc">按金额从高到低</string>
+    <string name="data_sort_amount_asc">按金额从低到高</string>
+</resources>

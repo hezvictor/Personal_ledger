@@ -1,0 +1,57 @@
+# Android Studio / IntelliJ
+.idea/
+*.iml
+
+# Gradle / Kotlin
+.gradle/
+.gradle-user/
+.kotlin/
+build/
+**/build/
+captures/
+
+# Android local machine config
+local.properties
+
+# Native build outputs
+.externalNativeBuild/
+.cxx/
+
+# Generated APK / AAB / mapping / logs
+*.apk
+*.aab
+*.ap_
+*.dex
+*.class
+*.hprof
+*.keystore
+*.jks
+*.log
+*.tmp
+*.orig
+*.swp
+*.swo
+
+# Generated test and coverage artifacts
+coverage/
+test-results/
+reports/
+
+# OS files
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Python cache for local helper scripts
+__pycache__/
+*.pyc
+
+# Local sample / backup artifacts
+sample-data/*.db
+sample-data/*.db-*
+sample-data/*.zip
+sample-data/*.csv
+sample-data/*.json
+
+# Keep source docs and scripts tracked
+!sample-data/*.md

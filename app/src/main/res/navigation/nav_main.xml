@@ -1,0 +1,85 @@
+<?xml version="1.0" encoding="utf-8"?>
+<navigation xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/nav_main"
+    app:startDestination="@id/ledgerHomeFragment">
+
+    <fragment
+        android:id="@+id/ledgerHomeFragment"
+        android:name="com.hzvictory.zhenghe.ui.home.LedgerHomeFragment"
+        android:label="@string/nav_ledger">
+        <action
+            android:id="@+id/action_home_to_add_edit"
+            app:destination="@id/addEditTransactionFragment" />
+        <action
+            android:id="@+id/action_home_to_transaction_list"
+            app:destination="@id/transactionListFragment" />
+    </fragment>
+
+    <fragment
+        android:id="@+id/dataManagementFragment"
+        android:name="com.hzvictory.zhenghe.ui.data.DataManagementFragment"
+        android:label="@string/nav_data" />
+
+    <fragment
+        android:id="@+id/statsFragment"
+        android:name="com.hzvictory.zhenghe.ui.stats.StatsFragment"
+        android:label="@string/nav_stats" />
+
+    <fragment
+        android:id="@+id/profileFragment"
+        android:name="com.hzvictory.zhenghe.ui.profile.ProfileFragment"
+        android:label="@string/nav_profile">
+        <action
+            android:id="@+id/action_profile_to_budget"
+            app:destination="@id/budgetCenterFragment" />
+        <action
+            android:id="@+id/action_profile_to_category"
+            app:destination="@id/categoryManageFragment" />
+        <action
+            android:id="@+id/action_profile_to_settings"
+            app:destination="@id/settingsFragment" />
+        <action
+            android:id="@+id/action_profile_to_about"
+            app:destination="@id/aboutFragment" />
+    </fragment>
+
+    <fragment
+        android:id="@+id/addEditTransactionFragment"
+        android:name="com.hzvictory.zhenghe.ui.edit.AddEditTransactionFragment"
+        android:label="@string/add_transaction">
+        <argument
+            android:name="transactionId"
+            android:defaultValue="0L"
+            app:argType="long" />
+    </fragment>
+
+    <fragment
+        android:id="@+id/transactionListFragment"
+        android:name="com.hzvictory.zhenghe.ui.list.TransactionListFragment"
+        android:label="@string/all_transactions">
+        <action
+            android:id="@+id/action_list_to_add_edit"
+            app:destination="@id/addEditTransactionFragment" />
+    </fragment>
+
+    <fragment
+        android:id="@+id/budgetCenterFragment"
+        android:name="com.hzvictory.zhenghe.ui.budget.BudgetCenterFragment"
+        android:label="@string/budget_center" />
+
+    <fragment
+        android:id="@+id/categoryManageFragment"
+        android:name="com.hzvictory.zhenghe.ui.category.CategoryManageFragment"
+        android:label="@string/category_manage" />
+
+    <fragment
+        android:id="@+id/settingsFragment"
+        android:name="com.hzvictory.zhenghe.ui.settings.SettingsFragment"
+        android:label="@string/settings" />
+
+    <fragment
+        android:id="@+id/aboutFragment"
+        android:name="com.hzvictory.zhenghe.ui.about.AboutFragment"
+        android:label="@string/about" />
+</navigation>
