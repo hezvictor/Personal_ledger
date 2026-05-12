@@ -204,8 +204,18 @@ class StatsViewModel(
             runCatching {
                 buildMonthlyInsightUseCase(payload)
             }.onSuccess { insight ->
-                monthlyInsightCacheRepository.save(insight)
-                insightState.value = AiResultState.Success(insight)
+                val cacheFailure = try {
+                    monthlyInsightCacheRepository.save(insight)
+                    null
+                } catch (error: Throwable) {
+                    error
+                }
+                if (cacheFailure == null) {
+                    insightState.value = AiResultState.Success(insight)
+                } else {
+                    _events.emit(StatsEvent.Message("AI 洞察已生成，但缓存失败：${cacheFailure.message.orEmpty()}"))
+                    insightState.value = AiResultState.Partial(insight, "本次结果未能写入本地缓存。")
+                }
             }.onFailure { error ->
                 val message = error.message ?: "生成 AI 月度洞察失败。"
                 insightState.value = if (previousInsight != null) {
@@ -221,7 +231,13 @@ class StatsViewModel(
         insightLoadJob?.cancel()
         insightState.value = AiResultState.Idle
         insightLoadJob = viewModelScope.launch {
-            val cached = monthlyInsightCacheRepository.getLatest(yearMonth)
+            val cacheResult = runCatching {
+                monthlyInsightCacheRepository.getLatest(yearMonth)
+            }
+            cacheResult.exceptionOrNull()?.let { error ->
+                _events.emit(StatsEvent.Message("读取 AI 月度洞察缓存失败：${error.message.orEmpty()}"))
+            }
+            val cached = cacheResult.getOrNull()
             if (selectedMonth.value != yearMonth) {
                 return@launch
             }

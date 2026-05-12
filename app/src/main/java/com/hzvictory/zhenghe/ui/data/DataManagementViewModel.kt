@@ -152,7 +152,16 @@ class DataManagementViewModel(
             transactions = visibleTransactions,
             categories = categories,
             keyword = currentKeyword,
-            rangeDescription = buildRangeDescription(month, isTrashMode),
+            rangeDescription = buildRangeDescription(
+                month = month,
+                categoryId = categoryId,
+                categories = categories,
+                typeFilter = type,
+                keyword = currentKeyword,
+                minInput = minInput,
+                maxInput = maxInput,
+                sortMode = currentSort
+            ),
             availableMonths = availableMonths,
             selectedMonth = month,
             selectedCategoryId = categoryId,
@@ -197,6 +206,23 @@ class DataManagementViewModel(
 
     fun updateSortMode(mode: DataSortMode) {
         sortMode.value = mode
+    }
+
+    fun setSelectionMode(enabled: Boolean) {
+        selectionMode.value = enabled
+        if (!enabled) {
+            selectedIds.value = emptySet()
+        }
+    }
+
+    fun clearAllFilters() {
+        keyword.value = ""
+        selectedMonth.value = null
+        selectedCategoryId.value = null
+        typeFilter.value = TransactionTypeFilter.ALL
+        minAmountInput.value = ""
+        maxAmountInput.value = ""
+        sortMode.value = DataSortMode.DATE_DESC
     }
 
     fun toggleTrashMode() {
@@ -316,14 +342,41 @@ class DataManagementViewModel(
         selectionMode.value = false
     }
 
-    private fun buildRangeDescription(month: String?, isTrashMode: Boolean): String {
+    private fun buildRangeDescription(
+        month: String?,
+        categoryId: Long?,
+        categories: List<CategoryItem>,
+        typeFilter: TransactionTypeFilter,
+        keyword: String,
+        minInput: String,
+        maxInput: String,
+        sortMode: DataSortMode
+    ): String {
+        val parts = mutableListOf<String>()
         if (month != null) {
-            return DateUtils.buildRangeDescription(DateRangeFilter.ALL, month)
+            parts += "月份 ${DateUtils.formatYearMonthLabel(month)}"
         }
-        return if (isTrashMode) {
-            "Showing deleted records"
+        categories.firstOrNull { it.id == categoryId }?.let { parts += "分类 ${it.name}" }
+        when (typeFilter) {
+            TransactionTypeFilter.EXPENSE -> parts += "类型 支出"
+            TransactionTypeFilter.INCOME -> parts += "类型 收入"
+            TransactionTypeFilter.ALL -> Unit
+        }
+        if (keyword.isNotBlank()) {
+            parts += "备注含“$keyword”"
+        }
+        if (minInput.isNotBlank() || maxInput.isNotBlank()) {
+            val minLabel = minInput.ifBlank { "不限" }
+            val maxLabel = maxInput.ifBlank { "不限" }
+            parts += "金额 $minLabel - $maxLabel"
+        }
+        if (sortMode != DataSortMode.DATE_DESC) {
+            parts += "排序 ${sortMode.label()}"
+        }
+        return if (parts.isEmpty()) {
+            DateUtils.buildRangeDescription(DateRangeFilter.ALL)
         } else {
-            "Showing all records"
+            parts.joinToString(" · ")
         }
     }
 
@@ -353,6 +406,15 @@ class DataManagementViewModel(
         val categoryId: Long?,
         val deletedOnly: Boolean
     )
+}
+
+private fun DataSortMode.label(): String {
+    return when (this) {
+        DataSortMode.DATE_DESC -> "按日期从新到旧"
+        DataSortMode.DATE_ASC -> "按日期从旧到新"
+        DataSortMode.AMOUNT_DESC -> "按金额从高到低"
+        DataSortMode.AMOUNT_ASC -> "按金额从低到高"
+    }
 }
 
 private fun List<TransactionItem>.filterByType(typeFilter: TransactionTypeFilter): List<TransactionItem> {

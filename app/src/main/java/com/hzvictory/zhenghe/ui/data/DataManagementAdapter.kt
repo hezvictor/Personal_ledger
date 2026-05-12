@@ -63,14 +63,13 @@ class DataManagementAdapter(
                 context.getString(R.string.transaction_type_income)
             }
 
+            val isSelected = selectedIds.contains(item.id)
+            binding.viewSelectionIndicator.visibility = if (selectionMode) View.VISIBLE else View.GONE
+            binding.viewSelectionIndicator.setBackgroundResource(
+                if (isSelected) R.drawable.bg_selection_indicator_selected else R.drawable.bg_selection_indicator_unselected
+            )
             binding.buttonEdit.visibility = if (selectionMode) View.GONE else View.VISIBLE
             binding.buttonDelete.visibility = if (selectionMode) View.GONE else View.VISIBLE
-            binding.buttonSelect.visibility = if (selectionMode) View.VISIBLE else View.GONE
-            binding.buttonSelect.text = if (selectedIds.contains(item.id)) {
-                context.getString(R.string.data_selected)
-            } else {
-                context.getString(R.string.data_select)
-            }
 
             if (trashMode) {
                 binding.buttonEdit.text = context.getString(R.string.data_restore)
@@ -82,7 +81,6 @@ class DataManagementAdapter(
                 binding.buttonEdit.setOnClickListener { onEdit(item) }
             }
             binding.buttonDelete.setOnClickListener { onDelete(item) }
-            binding.buttonSelect.setOnClickListener { onToggleSelection(item) }
             binding.root.setOnClickListener {
                 when {
                     selectionMode -> onToggleSelection(item)

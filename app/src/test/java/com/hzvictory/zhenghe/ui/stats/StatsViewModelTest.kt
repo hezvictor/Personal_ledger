@@ -146,6 +146,51 @@ class StatsViewModelTest {
     }
 
     @Test
+    fun generateMonthlyInsight_whenCacheSaveFails_shouldKeepCurrentInsightVisible() = runTest {
+        val currentMonth = DateUtils.currentYearMonth()
+        val repository = FakeTransactionRepository(
+            transactions = listOf(
+                TransactionItem(1L, TransactionType.EXPENSE, 2_000L, 1L, "Food", DateUtils.startOfMonth(currentMonth) + 1_000L, "Lunch")
+            ),
+            monthlyTotals = listOf(MonthlyTotal(currentMonth, incomeInCent = 0L, expenseInCent = 2_000L))
+        )
+        val viewModel = StatsViewModel(
+            transactionRepository = repository,
+            budgetRepository = FakeBudgetRepository(),
+            settingsRepository = FakeSettingsRepository(),
+            monthlyInsightCacheRepository = FakeMonthlyInsightCacheRepository(saveError = "db write failed"),
+            buildMonthlyInsightUseCase = BuildMonthlyInsightUseCase(FakeAiRepository())
+        )
+
+        backgroundScope.launch { viewModel.uiState.collect { } }
+        advanceUntilIdle()
+        viewModel.generateMonthlyInsight()
+        advanceUntilIdle()
+
+        val insightState = viewModel.uiState.value.monthlyInsightState
+        assertTrue(insightState is AiResultState.Partial)
+        insightState as AiResultState.Partial
+        assertEquals("Summary", insightState.value.summary)
+        assertEquals("本次结果未能写入本地缓存。", insightState.message)
+    }
+
+    @Test
+    fun init_whenCacheLoadFails_shouldNotCrashStatsScreen() = runTest {
+        val viewModel = StatsViewModel(
+            transactionRepository = FakeTransactionRepository(emptyList(), emptyList()),
+            budgetRepository = FakeBudgetRepository(),
+            settingsRepository = FakeSettingsRepository(),
+            monthlyInsightCacheRepository = FakeMonthlyInsightCacheRepository(loadError = "db read failed"),
+            buildMonthlyInsightUseCase = BuildMonthlyInsightUseCase(FakeAiRepository())
+        )
+
+        backgroundScope.launch { viewModel.uiState.collect { } }
+        advanceUntilIdle()
+
+        assertTrue(viewModel.uiState.value.monthlyInsightState is AiResultState.Idle)
+    }
+
+    @Test
     fun selectMonth_whenPreviousCacheLoadFinishesLate_shouldKeepLatestMonthInsight() = runTest {
         val currentMonth = DateUtils.currentYearMonth()
         val nextMonth = DateUtils.previousYearMonth(currentMonth)
@@ -248,15 +293,23 @@ class StatsViewModelTest {
     private class FakeMonthlyInsightCacheRepository(
         private val cached: MonthlyInsight? = null,
         private val cachedByMonth: Map<String, MonthlyInsight> = emptyMap(),
-        private val delaysByMonth: Map<String, Long> = emptyMap()
+        private val delaysByMonth: Map<String, Long> = emptyMap(),
+        private val loadError: String? = null,
+        private val saveError: String? = null
     ) : MonthlyInsightCacheRepository {
         var lastSaved: MonthlyInsight? = null
         override suspend fun getLatest(yearMonth: String): MonthlyInsight? {
+            if (loadError != null) {
+                error(loadError)
+            }
             delaysByMonth[yearMonth]?.let { delay(it) }
             return cachedByMonth[yearMonth] ?: cached?.takeIf { it.yearMonth == yearMonth }
         }
 
         override suspend fun save(insight: MonthlyInsight) {
+            if (saveError != null) {
+                error(saveError)
+            }
             lastSaved = insight
         }
     }

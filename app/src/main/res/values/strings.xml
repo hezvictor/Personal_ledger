@@ -209,4 +209,8 @@
     <string name="ai_ledger_help_text">使用 DashScope 解析单行记账文本和语音转写内容。</string>
     <string name="ai_monthly_label">开启 AI 月度洞察</string>
     <string name="ai_monthly_help_text">允许在统计页生成月度总结、风险提示和行动建议。</string>
+    <string name="data_open_filters">打开筛选条件</string>
+    <string name="data_open_actions">打开更多功能</string>
+    <string name="data_filters_title">筛选配置</string>
+    <string name="data_filters_reset">重置筛选</string>
 </resources>

@@ -17,6 +17,7 @@ import com.hzvictory.zhenghe.R
 import com.hzvictory.zhenghe.ai.model.AiResultState
 import com.hzvictory.zhenghe.databinding.FragmentStatsBinding
 import com.hzvictory.zhenghe.domain.model.MonthlyInsight
+import com.hzvictory.zhenghe.domain.model.sanitized
 import com.hzvictory.zhenghe.ui.common.appContainer
 import com.hzvictory.zhenghe.utils.CurrencyUtils
 import com.hzvictory.zhenghe.utils.DateUtils
@@ -173,14 +174,15 @@ class StatsFragment : Fragment(R.layout.fragment_stats) {
     }
 
     private fun renderInsightContent(insight: MonthlyInsight) {
+        val safeInsight = insight.sanitized()
         binding.textAiInsightSummary.isVisible = true
-        binding.textAiInsightHighlights.isVisible = insight.highlights.isNotEmpty()
-        binding.textAiInsightRisks.isVisible = insight.risks.isNotEmpty()
-        binding.textAiInsightActions.isVisible = insight.actions.isNotEmpty()
-        binding.textAiInsightSummary.text = insight.summary
-        binding.textAiInsightHighlights.text = insight.highlights.toSection(getString(R.string.ai_monthly_insight_highlights))
-        binding.textAiInsightRisks.text = insight.risks.toSection(getString(R.string.ai_monthly_insight_risks))
-        binding.textAiInsightActions.text = insight.actions.toSection(getString(R.string.ai_monthly_insight_actions))
+        binding.textAiInsightHighlights.isVisible = safeInsight.highlights.isNotEmpty()
+        binding.textAiInsightRisks.isVisible = safeInsight.risks.isNotEmpty()
+        binding.textAiInsightActions.isVisible = safeInsight.actions.isNotEmpty()
+        binding.textAiInsightSummary.text = safeInsight.summary
+        binding.textAiInsightHighlights.text = safeInsight.highlights.toSection(getString(R.string.ai_monthly_insight_highlights))
+        binding.textAiInsightRisks.text = safeInsight.risks.toSection(getString(R.string.ai_monthly_insight_risks))
+        binding.textAiInsightActions.text = safeInsight.actions.toSection(getString(R.string.ai_monthly_insight_actions))
     }
 
     private fun navigateToDataManagement(month: String? = null, categoryId: Long? = null) {
