@@ -29,7 +29,7 @@ import com.hzvictory.zhenghe.data.repository.CategoryRepositoryImpl
         FeedbackSampleEntity::class,
         AiMonthlyInsightEntity::class
     ],
-    version = 5,
+    version = 6,
     exportSchema = false
 )
 @TypeConverters(EnumConverter::class)
@@ -54,7 +54,7 @@ abstract class AppDatabase : RoomDatabase() {
                     DB_NAME
                 )
                     .fallbackToDestructiveMigration(false)
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
                     .addCallback(SeedCallback())
                     .build()
                     .also { INSTANCE = it }
@@ -127,6 +127,31 @@ abstract class AppDatabase : RoomDatabase() {
                 )
                 db.execSQL(
                     "CREATE INDEX IF NOT EXISTS index_ai_monthly_insights_yearMonth ON ai_monthly_insights(yearMonth)"
+                )
+            }
+        }
+
+        private val MIGRATION_5_6 = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                repairCategoryName(db, "椁愰ギ", "餐饮")
+                repairCategoryName(db, "浜ら€?", "交通")
+                repairCategoryName(db, "璐墿", "购物")
+                repairCategoryName(db, "灞呬綇", "居住")
+                repairCategoryName(db, "濞变箰", "娱乐")
+                repairCategoryName(db, "鍖荤枟", "医疗")
+                repairCategoryName(db, "鏁欒偛", "教育")
+                repairCategoryName(db, "浜烘儏", "人情")
+                repairCategoryName(db, "鍏朵粬鏀嚭", "其他支出")
+                repairCategoryName(db, "宸ヨ祫", "工资")
+                repairCategoryName(db, "濂栭噾", "奖金")
+                repairCategoryName(db, "鎶曡祫", "投资")
+                repairCategoryName(db, "鍏朵粬鏀跺叆", "其他收入")
+            }
+
+            private fun repairCategoryName(db: SupportSQLiteDatabase, wrong: String, correct: String) {
+                db.execSQL(
+                    "UPDATE categories SET name = ?, nameNormalized = ? WHERE name = ?",
+                    arrayOf<Any>(correct, CategoryRepositoryImpl.normalizeCategoryName(correct), wrong)
                 )
             }
         }

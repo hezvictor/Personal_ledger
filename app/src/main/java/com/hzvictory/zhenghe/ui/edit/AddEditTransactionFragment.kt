@@ -204,6 +204,8 @@ class AddEditTransactionFragment : Fragment(R.layout.fragment_add_edit_transacti
             currentRecordingFile = audioRecorder.start(requireContext())
             viewModel.markRecordingStarted()
         }.onFailure {
+            currentRecordingFile?.delete()
+            currentRecordingFile = null
             Toast.makeText(requireContext(), R.string.ai_record_start_failed, Toast.LENGTH_SHORT).show()
         }
     }
@@ -294,6 +296,11 @@ class AddEditTransactionFragment : Fragment(R.layout.fragment_add_edit_transacti
     override fun onDestroyView() {
         super.onDestroyView()
         audioRecorder.release()
+        currentRecordingFile?.delete()
+        currentRecordingFile = null
+        if (viewModel.uiState.value.aiStatus == AddEditAiStatus.RECORDING) {
+            viewModel.cancelRecording()
+        }
         _binding = null
     }
 }

@@ -27,6 +27,7 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import java.io.File
@@ -217,6 +218,7 @@ class AddEditTransactionViewModel(
             viewModelScope.launch {
                 _events.emit(AddEditTransactionEvent.Message("设置中已关闭 AI 记账解析。"))
             }
+            runCatching { audioFile.delete() }
             return
         }
         viewModelScope.launch {
@@ -224,12 +226,13 @@ class AddEditTransactionViewModel(
                 aiStatus = AddEditAiStatus.TRANSCRIBING,
                 aiStatusMessage = "正在识别语音…"
             )
-            runCatching {
-                parseLedgerAudioUseCase(audioFile)
-            }.onSuccess { result ->
+            try {
+                val result = parseLedgerAudioUseCase(audioFile)
                 applyParseResult(result)
-            }.onFailure { error ->
+            } catch (error: Throwable) {
                 handleParseFailure(error.message ?: "AI 语音解析失败，请稍后重试。")
+            } finally {
+                runCatching { audioFile.delete() }
             }
         }
     }
@@ -269,7 +272,8 @@ class AddEditTransactionViewModel(
                     categoryId = item.categoryId,
                     categoryName = item.categoryName,
                     dateMillis = item.dateMillis,
-                    sensitivity = settings.sensitivity
+                    sensitivity = settings.sensitivity,
+                    transactionIdToExclude = item.id.takeIf { it != 0L }
                 )
             } else {
                 emptyList()
@@ -363,7 +367,7 @@ class AddEditTransactionViewModel(
             refreshCategories(preferredSelectedId = null, autoSelectFirst = false)
         }
 
-        val newState = _uiState.value.copy(
+        _uiState.value = _uiState.value.copy(
             amountInput = draft?.amountInCent?.let(::formatAmountInput) ?: _uiState.value.amountInput,
             note = draft?.note ?: _uiState.value.note,
             merchantName = draft?.merchantName ?: _uiState.value.merchantName,
@@ -384,7 +388,6 @@ class AddEditTransactionViewModel(
             },
             aiStatusMessage = buildStatusMessage(result)
         )
-        _uiState.value = newState
         if (result.status == LedgerParseStatus.FAILED) {
             _events.emit(AddEditTransactionEvent.Message(result.errorMessage ?: "AI 解析失败。"))
         }
@@ -502,8 +505,13 @@ class AddEditTransactionViewModel(
             ""
         } else {
             String.format(Locale.US, "%.2f", amountInCent / 100.0)
-                .removeSuffix(".00")
-                .removeSuffix("0")
+                .let { formatted ->
+                    when {
+                        formatted.endsWith(".00") -> formatted.dropLast(3)
+                        formatted.endsWith("0") -> formatted.dropLast(1)
+                        else -> formatted
+                    }
+                }
         }
     }
 

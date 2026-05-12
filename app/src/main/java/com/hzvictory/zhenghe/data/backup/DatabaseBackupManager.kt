@@ -5,7 +5,6 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.InputStream
 import java.io.OutputStream
-import java.nio.file.Files
 import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
@@ -34,21 +33,38 @@ class DatabaseBackupManager(
             databaseDir.mkdirs()
         }
 
-        val allowedNames = databaseFiles().map { it.name }.toSet()
-        val restored = mutableListOf<String>()
-        ZipInputStream(inputStream).use { zip ->
-            generateSequence { zip.nextEntry }.forEach { entry ->
-                require(entry.name in allowedNames) { "Unexpected backup entry: ${entry.name}" }
-                val target = File(databaseDir, entry.name)
-                target.outputStream().use { output -> zip.copyTo(output) }
-                restored += entry.name
-                zip.closeEntry()
-            }
+        val databaseFiles = databaseFiles()
+        val allowedNames = databaseFiles.map { it.name }.toSet()
+        val stagingFiles = databaseFiles.associate { file ->
+            file.name to File(databaseDir, "${file.name}.restore-tmp")
         }
-        databaseFiles()
-            .filter { it.name !in restored && it.exists() }
-            .forEach { Files.deleteIfExists(it.toPath()) }
-        restored
+        val restored = mutableListOf<String>()
+        try {
+            stagingFiles.values.forEach { it.delete() }
+            ZipInputStream(inputStream).use { zip ->
+                generateSequence { zip.nextEntry }.forEach { entry ->
+                    require(entry.name in allowedNames) { "Unexpected backup entry: ${entry.name}" }
+                    require(entry.name !in restored) { "Duplicate backup entry: ${entry.name}" }
+                    val staged = stagingFiles.getValue(entry.name)
+                    staged.outputStream().use { output -> zip.copyTo(output) }
+                    restored += entry.name
+                    zip.closeEntry()
+                }
+            }
+
+            require(databaseName in restored) { "Backup is missing the main database file." }
+
+            databaseFiles.forEach { target ->
+                if (target.name in restored) {
+                    stagingFiles.getValue(target.name).copyTo(target, overwrite = true)
+                } else {
+                    target.delete()
+                }
+            }
+            restored
+        } finally {
+            stagingFiles.values.forEach { it.delete() }
+        }
     }
 
     fun databaseFiles(): List<File> {

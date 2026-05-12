@@ -14,7 +14,9 @@ import androidx.lifecycle.repeatOnLifecycle
 import androidx.navigation.fragment.findNavController
 import androidx.recyclerview.widget.LinearLayoutManager
 import com.hzvictory.zhenghe.R
+import com.hzvictory.zhenghe.ai.model.AiResultState
 import com.hzvictory.zhenghe.databinding.FragmentStatsBinding
+import com.hzvictory.zhenghe.domain.model.MonthlyInsight
 import com.hzvictory.zhenghe.ui.common.appContainer
 import com.hzvictory.zhenghe.utils.CurrencyUtils
 import com.hzvictory.zhenghe.utils.DateUtils
@@ -129,7 +131,7 @@ class StatsFragment : Fragment(R.layout.fragment_stats) {
     private fun renderAiInsight(state: StatsUiState) {
         binding.buttonGenerateAiInsight.isEnabled = state.isAiMonthlyInsightEnabled
         when (val insightState = state.monthlyInsightState) {
-            com.hzvictory.zhenghe.ai.model.AiResultState.Idle -> {
+            AiResultState.Idle -> {
                 binding.textAiInsightStatus.text = getString(
                     if (state.isAiMonthlyInsightEnabled) R.string.ai_monthly_insight_idle else R.string.ai_monthly_insight_disabled
                 )
@@ -139,7 +141,7 @@ class StatsFragment : Fragment(R.layout.fragment_stats) {
                 binding.textAiInsightActions.isVisible = false
             }
 
-            com.hzvictory.zhenghe.ai.model.AiResultState.Loading -> {
+            AiResultState.Loading -> {
                 binding.textAiInsightStatus.text = getString(R.string.ai_monthly_insight_loading)
                 binding.textAiInsightSummary.isVisible = false
                 binding.textAiInsightHighlights.isVisible = false
@@ -147,7 +149,7 @@ class StatsFragment : Fragment(R.layout.fragment_stats) {
                 binding.textAiInsightActions.isVisible = false
             }
 
-            is com.hzvictory.zhenghe.ai.model.AiResultState.Error -> {
+            is AiResultState.Error -> {
                 binding.textAiInsightStatus.text = insightState.message
                 binding.textAiInsightSummary.isVisible = false
                 binding.textAiInsightHighlights.isVisible = false
@@ -155,12 +157,12 @@ class StatsFragment : Fragment(R.layout.fragment_stats) {
                 binding.textAiInsightActions.isVisible = false
             }
 
-            is com.hzvictory.zhenghe.ai.model.AiResultState.Partial -> {
+            is AiResultState.Partial -> {
                 renderInsightContent(insightState.value)
                 binding.textAiInsightStatus.text = insightState.message.orEmpty()
             }
 
-            is com.hzvictory.zhenghe.ai.model.AiResultState.Success -> {
+            is AiResultState.Success -> {
                 binding.textAiInsightStatus.text = getString(
                     R.string.ai_monthly_insight_ready,
                     DateUtils.formatYearMonthLabel(insightState.value.yearMonth)
@@ -170,7 +172,7 @@ class StatsFragment : Fragment(R.layout.fragment_stats) {
         }
     }
 
-    private fun renderInsightContent(insight: com.hzvictory.zhenghe.domain.model.MonthlyInsight) {
+    private fun renderInsightContent(insight: MonthlyInsight) {
         binding.textAiInsightSummary.isVisible = true
         binding.textAiInsightHighlights.isVisible = insight.highlights.isNotEmpty()
         binding.textAiInsightRisks.isVisible = insight.risks.isNotEmpty()

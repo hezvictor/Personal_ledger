@@ -4,7 +4,6 @@ import com.hzvictory.zhenghe.MainDispatcherRule
 import com.hzvictory.zhenghe.ai.model.AiLedgerRawResult
 import com.hzvictory.zhenghe.ai.model.MonthlyInsightPayload
 import com.hzvictory.zhenghe.ai.repository.AiRepository
-import com.hzvictory.zhenghe.ai.usecase.BuildMonthlyInsightUseCase
 import com.hzvictory.zhenghe.ai.usecase.ParseLedgerAudioUseCase
 import com.hzvictory.zhenghe.ai.usecase.ParseLedgerTextUseCase
 import com.hzvictory.zhenghe.app.BudgetAlertEngine
@@ -74,6 +73,20 @@ class AddEditTransactionViewModelTest {
     }
 
     @Test
+    fun selectRecommendedCategory_shouldShowCategoryNameInMessage() = runTest {
+        val viewModel = createViewModel()
+        advanceUntilIdle()
+
+        viewModel.updateNote("午饭")
+        advanceUntilIdle()
+
+        val recommendedCategoryId = viewModel.uiState.value.recommendationCandidates.first().categoryId
+        viewModel.selectCategory(recommendedCategoryId)
+
+        assertEquals("已选择推荐分类：餐饮", viewModel.uiState.value.recommendationMessage)
+    }
+
+    @Test
     fun parseLedgerText_shouldFillFieldsFromAiDraft() = runTest {
         val aiRepository = FakeAiRepository(
             ledgerRawResult = AiLedgerRawResult(
@@ -105,6 +118,53 @@ class AddEditTransactionViewModelTest {
         assertEquals("微信", state.paymentMethod)
         assertEquals(AddEditAiStatus.DRAFT_READY, state.aiStatus)
         assertTrue(state.aiGenerated)
+    }
+
+    @Test
+    fun parseLedgerText_withWholeNumberAmount_shouldKeepWholeDisplay() = runTest {
+        val aiRepository = FakeAiRepository(
+            ledgerRawResult = AiLedgerRawResult(
+                transcript = "午餐20元，微信支付",
+                rawJson = """
+                    {
+                      "amount": 20.0,
+                      "type": "expense",
+                      "category_name": "餐饮",
+                      "merchant_name": "",
+                      "payment_method": "微信",
+                      "occurred_at": "2026-05-12",
+                      "note": "午餐20元，微信支付",
+                      "confidence": 90,
+                      "warnings": []
+                    }
+                """.trimIndent()
+            )
+        )
+        val viewModel = createViewModel(aiRepository = aiRepository)
+        advanceUntilIdle()
+
+        viewModel.parseLedgerText("午餐20元，微信支付")
+        advanceUntilIdle()
+
+        assertEquals("20", viewModel.uiState.value.amountInput)
+    }
+
+    @Test
+    fun parseLedgerAudio_whenAiFails_shouldEmitErrorAndDeleteTempFile() = runTest {
+        val tempFile = File.createTempFile("ai-audio-", ".m4a")
+        val viewModel = createViewModel(aiRepository = FakeAiRepository(audioFailureMessage = "语音服务异常"))
+        advanceUntilIdle()
+
+        val event = CompletableDeferred<AddEditTransactionEvent>()
+        backgroundScope.launch { event.complete(viewModel.events.first()) }
+
+        viewModel.parseLedgerAudio(tempFile)
+        advanceUntilIdle()
+
+        assertEquals(AddEditAiStatus.ERROR, viewModel.uiState.value.aiStatus)
+        assertEquals("语音服务异常", viewModel.uiState.value.aiStatusMessage)
+        assertTrue(event.await() is AddEditTransactionEvent.Message)
+        assertTrue(!tempFile.exists())
     }
 
     @Test
@@ -348,15 +408,22 @@ class AddEditTransactionViewModelTest {
         }
     }
 
-    private class FakeAiRepository(
+    private open class FakeAiRepository(
         private val ledgerRawResult: AiLedgerRawResult = AiLedgerRawResult(
             transcript = "午饭 12",
             rawJson = """{"amount":12.0,"type":"expense","category_name":"餐饮","merchant_name":null,"payment_method":null,"occurred_at":"2026-05-12","note":"午饭 12","confidence":90,"warnings":[]}"""
-        )
+        ),
+        private val audioFailureMessage: String? = null
     ) : AiRepository {
         override suspend fun transcribeAudio(audioFile: File): String = ledgerRawResult.transcript
         override suspend fun parseLedgerText(text: String, categories: List<CategoryItem>, now: Long): AiLedgerRawResult = ledgerRawResult
-        override suspend fun parseLedgerAudio(audioFile: File, categories: List<CategoryItem>, now: Long): AiLedgerRawResult = ledgerRawResult
+        override suspend fun parseLedgerAudio(audioFile: File, categories: List<CategoryItem>, now: Long): AiLedgerRawResult {
+            if (audioFailureMessage != null) {
+                error(audioFailureMessage)
+            }
+            return ledgerRawResult
+        }
+
         override suspend fun buildMonthlyInsight(payload: MonthlyInsightPayload): MonthlyInsight {
             return MonthlyInsight(payload.yearMonth, "summary", emptyList(), emptyList(), emptyList(), System.currentTimeMillis())
         }

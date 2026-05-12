@@ -11,12 +11,15 @@ import com.hzvictory.zhenghe.data.repository.BudgetRepository
 import com.hzvictory.zhenghe.data.repository.MonthlyInsightCacheRepository
 import com.hzvictory.zhenghe.data.repository.SettingsRepository
 import com.hzvictory.zhenghe.data.repository.TransactionRepository
+import com.hzvictory.zhenghe.domain.model.AppSettings
+import com.hzvictory.zhenghe.domain.model.CategoryTotal
 import com.hzvictory.zhenghe.domain.model.MonthlyInsight
 import com.hzvictory.zhenghe.domain.model.MonthlyTotal
 import com.hzvictory.zhenghe.domain.model.TransactionItem
 import com.hzvictory.zhenghe.domain.model.TransactionType
 import com.hzvictory.zhenghe.utils.DateUtils
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -43,7 +46,7 @@ data class StatsUiState(
     val balanceInCent: Long = 0L,
     val transactionCount: Int = 0,
     val topExpenseCategory: String = "暂无",
-    val categoryTotals: List<com.hzvictory.zhenghe.domain.model.CategoryTotal> = emptyList(),
+    val categoryTotals: List<CategoryTotal> = emptyList(),
     val dailyTrends: List<DailyTrendItem> = emptyList(),
     val monthlyTotals: List<MonthlyTotal> = emptyList(),
     val pieChartEntries: List<PieChartEntry> = emptyList(),
@@ -72,6 +75,7 @@ class StatsViewModel(
     val events = _events.asSharedFlow()
 
     private var currentPayload: MonthlyInsightPayload? = null
+    private var insightLoadJob: Job? = null
 
     private val selectedMonthTransactions = selectedMonth.flatMapLatest { yearMonth ->
         transactionRepository.observeTransactions(
@@ -109,7 +113,7 @@ class StatsViewModel(
             .filter { it.type == TransactionType.EXPENSE }
             .groupBy { it.categoryId to it.categoryName }
             .map { (key, rows) ->
-                com.hzvictory.zhenghe.domain.model.CategoryTotal(
+                CategoryTotal(
                     categoryId = key.first,
                     categoryName = key.second,
                     totalInCent = rows.sumOf { it.amountInCent }
@@ -187,7 +191,14 @@ class StatsViewModel(
             }
             return
         }
+
         val payload = currentPayload ?: return
+        val previousInsight = when (val currentState = insightState.value) {
+            is AiResultState.Success -> currentState.value
+            is AiResultState.Partial -> currentState.value
+            else -> null
+        }
+
         viewModelScope.launch {
             insightState.value = AiResultState.Loading
             runCatching {
@@ -196,14 +207,24 @@ class StatsViewModel(
                 monthlyInsightCacheRepository.save(insight)
                 insightState.value = AiResultState.Success(insight)
             }.onFailure { error ->
-                insightState.value = AiResultState.Error(error.message ?: "生成 AI 月度洞察失败。")
+                val message = error.message ?: "生成 AI 月度洞察失败。"
+                insightState.value = if (previousInsight != null) {
+                    AiResultState.Partial(previousInsight, message)
+                } else {
+                    AiResultState.Error(message)
+                }
             }
         }
     }
 
     private fun loadCachedInsight(yearMonth: String) {
-        viewModelScope.launch {
+        insightLoadJob?.cancel()
+        insightState.value = AiResultState.Idle
+        insightLoadJob = viewModelScope.launch {
             val cached = monthlyInsightCacheRepository.getLatest(yearMonth)
+            if (selectedMonth.value != yearMonth) {
+                return@launch
+            }
             insightState.value = if (cached == null) {
                 AiResultState.Idle
             } else {
@@ -237,13 +258,13 @@ class StatsViewModel(
 }
 
 private data class BaseStats(
-    val settings: com.hzvictory.zhenghe.domain.model.AppSettings,
+    val settings: AppSettings,
     val month: String,
     val availableMonths: List<String>,
     val transactions: List<TransactionItem>,
     val monthIncome: Long,
     val monthExpense: Long,
-    val categoryTotals: List<com.hzvictory.zhenghe.domain.model.CategoryTotal>,
+    val categoryTotals: List<CategoryTotal>,
     val dailyTrends: List<DailyTrendItem>,
     val monthlyTotals: List<MonthlyTotal>
 )

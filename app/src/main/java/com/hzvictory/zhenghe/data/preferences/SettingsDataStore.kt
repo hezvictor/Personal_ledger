@@ -20,11 +20,11 @@ class SettingsDataStore(context: Context) {
     val settingsFlow: Flow<AppSettings> = dataStore.data.map { preferences ->
         AppSettings(
             currencySymbol = preferences[KEY_CURRENCY] ?: "¥",
-            themeMode = ThemeMode.valueOf(preferences[KEY_THEME] ?: ThemeMode.SYSTEM.name),
+            themeMode = parseThemeMode(preferences[KEY_THEME]),
             aiRecommendationEnabled = preferences[KEY_AI_ENABLED] ?: true,
             aiLedgerParsingEnabled = preferences[KEY_AI_LEDGER_ENABLED] ?: true,
             aiMonthlyInsightEnabled = preferences[KEY_AI_MONTHLY_ENABLED] ?: true,
-            sensitivity = Sensitivity.valueOf(preferences[KEY_SENSITIVITY] ?: Sensitivity.NORMAL.name)
+            sensitivity = parseSensitivity(preferences[KEY_SENSITIVITY])
         )
     }
 
@@ -47,4 +47,12 @@ class SettingsDataStore(context: Context) {
         val KEY_AI_MONTHLY_ENABLED = booleanPreferencesKey("ai_monthly_enabled")
         val KEY_SENSITIVITY = stringPreferencesKey("sensitivity")
     }
+}
+
+internal fun parseThemeMode(value: String?): ThemeMode {
+    return ThemeMode.entries.firstOrNull { it.name == value } ?: ThemeMode.SYSTEM
+}
+
+internal fun parseSensitivity(value: String?): Sensitivity {
+    return Sensitivity.entries.firstOrNull { it.name == value } ?: Sensitivity.NORMAL
 }
