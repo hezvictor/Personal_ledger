@@ -191,6 +191,37 @@ class StatsViewModelTest {
     }
 
     @Test
+    fun init_whenCachedInsightExists_shouldOnlyExposeSummaryPreview() = runTest {
+        val currentMonth = DateUtils.currentYearMonth()
+        val cachedInsight = MonthlyInsight(
+            yearMonth = currentMonth,
+            summary = "cached",
+            highlights = listOf("highlight"),
+            risks = listOf("risk"),
+            actions = listOf("action"),
+            generatedAt = 1L
+        )
+        val viewModel = StatsViewModel(
+            transactionRepository = FakeTransactionRepository(emptyList(), emptyList()),
+            budgetRepository = FakeBudgetRepository(),
+            settingsRepository = FakeSettingsRepository(),
+            monthlyInsightCacheRepository = FakeMonthlyInsightCacheRepository(cached = cachedInsight),
+            buildMonthlyInsightUseCase = BuildMonthlyInsightUseCase(FakeAiRepository())
+        )
+
+        backgroundScope.launch { viewModel.uiState.collect { } }
+        advanceUntilIdle()
+
+        val insightState = viewModel.uiState.value.monthlyInsightState
+        assertTrue(insightState is AiResultState.Success)
+        insightState as AiResultState.Success
+        assertEquals("cached", insightState.value.summary)
+        assertTrue(insightState.value.highlights.isEmpty())
+        assertTrue(insightState.value.risks.isEmpty())
+        assertTrue(insightState.value.actions.isEmpty())
+    }
+
+    @Test
     fun selectMonth_whenPreviousCacheLoadFinishesLate_shouldKeepLatestMonthInsight() = runTest {
         val currentMonth = DateUtils.currentYearMonth()
         val nextMonth = DateUtils.previousYearMonth(currentMonth)

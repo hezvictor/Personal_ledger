@@ -244,7 +244,7 @@ class StatsViewModel(
             insightState.value = if (cached == null) {
                 AiResultState.Idle
             } else {
-                AiResultState.Success(cached)
+                AiResultState.Success(cached.toCachePreview())
             }
         }
     }
@@ -271,6 +271,14 @@ class StatsViewModel(
             }
         }
     }
+}
+
+private fun MonthlyInsight.toCachePreview(): MonthlyInsight {
+    return copy(
+        highlights = emptyList(),
+        risks = emptyList(),
+        actions = emptyList()
+    )
 }
 
 private data class BaseStats(

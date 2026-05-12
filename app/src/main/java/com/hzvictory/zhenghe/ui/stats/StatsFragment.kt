@@ -17,7 +17,6 @@ import com.hzvictory.zhenghe.R
 import com.hzvictory.zhenghe.ai.model.AiResultState
 import com.hzvictory.zhenghe.databinding.FragmentStatsBinding
 import com.hzvictory.zhenghe.domain.model.MonthlyInsight
-import com.hzvictory.zhenghe.domain.model.sanitized
 import com.hzvictory.zhenghe.ui.common.appContainer
 import com.hzvictory.zhenghe.utils.CurrencyUtils
 import com.hzvictory.zhenghe.utils.DateUtils
@@ -26,7 +25,7 @@ import kotlinx.coroutines.launch
 class StatsFragment : Fragment(R.layout.fragment_stats) {
     private var _binding: FragmentStatsBinding? = null
     private val binding get() = _binding!!
-    private var currency = "¥"
+    private var currency = "楼"
     private var monthLabelMap: Map<String, String> = emptyMap()
 
     private val viewModel: StatsViewModel by viewModels {
@@ -174,15 +173,14 @@ class StatsFragment : Fragment(R.layout.fragment_stats) {
     }
 
     private fun renderInsightContent(insight: MonthlyInsight) {
-        val safeInsight = insight.sanitized()
         binding.textAiInsightSummary.isVisible = true
-        binding.textAiInsightHighlights.isVisible = safeInsight.highlights.isNotEmpty()
-        binding.textAiInsightRisks.isVisible = safeInsight.risks.isNotEmpty()
-        binding.textAiInsightActions.isVisible = safeInsight.actions.isNotEmpty()
-        binding.textAiInsightSummary.text = safeInsight.summary
-        binding.textAiInsightHighlights.text = safeInsight.highlights.toSection(getString(R.string.ai_monthly_insight_highlights))
-        binding.textAiInsightRisks.text = safeInsight.risks.toSection(getString(R.string.ai_monthly_insight_risks))
-        binding.textAiInsightActions.text = safeInsight.actions.toSection(getString(R.string.ai_monthly_insight_actions))
+        binding.textAiInsightHighlights.isVisible = insight.highlights.isNotEmpty()
+        binding.textAiInsightRisks.isVisible = insight.risks.isNotEmpty()
+        binding.textAiInsightActions.isVisible = insight.actions.isNotEmpty()
+        binding.textAiInsightSummary.text = insight.summary.toCompactText(MAX_INSIGHT_SUMMARY_LENGTH)
+        binding.textAiInsightHighlights.text = insight.highlights.toSection(getString(R.string.ai_monthly_insight_highlights))
+        binding.textAiInsightRisks.text = insight.risks.toSection(getString(R.string.ai_monthly_insight_risks))
+        binding.textAiInsightActions.text = insight.actions.toSection(getString(R.string.ai_monthly_insight_actions))
     }
 
     private fun navigateToDataManagement(month: String? = null, categoryId: Long? = null) {
@@ -202,11 +200,37 @@ class StatsFragment : Fragment(R.layout.fragment_stats) {
 }
 
 private fun List<String>.toSection(title: String): String {
+    val visibleItems = take(MAX_INSIGHT_SECTION_ITEMS)
     return buildString {
         append(title)
-        forEach { item ->
+        visibleItems.forEach { item ->
             append("\n- ")
-            append(item)
+            append(item.toCompactText(MAX_INSIGHT_ITEM_LENGTH))
+        }
+        val hiddenCount = size - visibleItems.size
+        if (hiddenCount > 0) {
+            append("\n+")
+            append(hiddenCount)
+            append(" 条已折叠")
         }
     }
 }
+
+private fun String.toCompactText(maxLength: Int): String {
+    if (isEmpty() || maxLength <= 0) {
+        return ""
+    }
+    val limit = if (length <= maxLength) length else maxLength
+    val snippet = substring(0, limit)
+        .replace('\n', ' ')
+        .replace('\r', ' ')
+    return if (length <= maxLength || maxLength < 4) {
+        snippet
+    } else {
+        snippet.dropLast(3) + "..."
+    }
+}
+
+private const val MAX_INSIGHT_SUMMARY_LENGTH = 240
+private const val MAX_INSIGHT_ITEM_LENGTH = 96
+private const val MAX_INSIGHT_SECTION_ITEMS = 2
